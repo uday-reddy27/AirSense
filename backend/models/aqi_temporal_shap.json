@@ -1,0 +1,325 @@
+{
+  "method": "Native XGBoost TreeSHAP",
+  "model_version": "71e2671ccb4a3abc2bfa718204535db854b89b9e54293fab9e9f7e1b5d75d79f",
+  "algorithm": "Residual XGBoost",
+  "generated_at": "2026-11-28T13:41:37.948267+00:00",
+  "dataset": "historical_aqi_2026.csv",
+  "sample_count": 480,
+  "city_counts": {
+    "Hyderabad": 80,
+    "Delhi": 80,
+    "Mumbai": 80,
+    "Bengaluru": 80,
+    "Chennai": 80,
+    "Kolkata": 80
+  },
+  "sample_start": "2026-10-01T23:00:00+00:00",
+  "sample_end": "2026-10-31T23:00:00+00:00",
+  "feature_count": 75,
+  "blend_weight": 1.0,
+  "mean_bias": -0.15305852890014648,
+  "additivity_max_error": 6.857921835035086e-05,
+  "importance": [
+    {
+      "feature": "pm25",
+      "mean_abs_shap": 8.524637231246258
+    },
+    {
+      "feature": "pm10",
+      "mean_abs_shap": 5.154361460062986
+    },
+    {
+      "feature": "aqi_lag_3",
+      "mean_abs_shap": 4.381295726991569
+    },
+    {
+      "feature": "pm25_lag_24",
+      "mean_abs_shap": 4.164815918953779
+    },
+    {
+      "feature": "aqi_change_24",
+      "mean_abs_shap": 3.0961248942660555
+    },
+    {
+      "feature": "current_aqi",
+      "mean_abs_shap": 2.939519928271572
+    },
+    {
+      "feature": "aqi_change_3",
+      "mean_abs_shap": 2.8029144791808602
+    },
+    {
+      "feature": "pm25_mean_24",
+      "mean_abs_shap": 2.5989947841114676
+    },
+    {
+      "feature": "wind_speed",
+      "mean_abs_shap": 2.391882511084744
+    },
+    {
+      "feature": "co",
+      "mean_abs_shap": 1.8850957003776179
+    },
+    {
+      "feature": "aqi_mean_6",
+      "mean_abs_shap": 1.6689977086187961
+    },
+    {
+      "feature": "so2_mean_24",
+      "mean_abs_shap": 1.5666775051581985
+    },
+    {
+      "feature": "o3_mean_24",
+      "mean_abs_shap": 1.5328327410258984
+    },
+    {
+      "feature": "pressure",
+      "mean_abs_shap": 1.3873293369193562
+    },
+    {
+      "feature": "pm10_lag_24",
+      "mean_abs_shap": 1.3358478982525412
+    },
+    {
+      "feature": "aqi_mean_24",
+      "mean_abs_shap": 1.249344480332608
+    },
+    {
+      "feature": "no2_std_24",
+      "mean_abs_shap": 1.1808439759726752
+    },
+    {
+      "feature": "month_sin",
+      "mean_abs_shap": 1.0803206646019439
+    },
+    {
+      "feature": "pm25_lag_12",
+      "mean_abs_shap": 1.048334094393067
+    },
+    {
+      "feature": "aqi_lag_12",
+      "mean_abs_shap": 1.0406317807656402
+    },
+    {
+      "feature": "pm10_mean_24",
+      "mean_abs_shap": 1.027078880057282
+    },
+    {
+      "feature": "o3",
+      "mean_abs_shap": 0.9886392485098138
+    },
+    {
+      "feature": "co_lag_24",
+      "mean_abs_shap": 0.927325016380928
+    },
+    {
+      "feature": "month_cos",
+      "mean_abs_shap": 0.8501321252319031
+    },
+    {
+      "feature": "o3_std_24",
+      "mean_abs_shap": 0.8231903250494118
+    },
+    {
+      "feature": "aqi_lag_6",
+      "mean_abs_shap": 0.7847033529619997
+    },
+    {
+      "feature": "hour_cos",
+      "mean_abs_shap": 0.7691940762791395
+    },
+    {
+      "feature": "pm25_std_24",
+      "mean_abs_shap": 0.6988597701361868
+    },
+    {
+      "feature": "co_std_24",
+      "mean_abs_shap": 0.6847522471720974
+    },
+    {
+      "feature": "so2_std_24",
+      "mean_abs_shap": 0.6599932825774886
+    },
+    {
+      "feature": "so2",
+      "mean_abs_shap": 0.6451977632939816
+    },
+    {
+      "feature": "no2_mean_24",
+      "mean_abs_shap": 0.5900891301852729
+    },
+    {
+      "feature": "aqi_lag_24",
+      "mean_abs_shap": 0.5610896620472583
+    },
+    {
+      "feature": "temperature",
+      "mean_abs_shap": 0.5537974864244462
+    },
+    {
+      "feature": "aqi_std_24",
+      "mean_abs_shap": 0.5233846884822317
+    },
+    {
+      "feature": "co_mean_24",
+      "mean_abs_shap": 0.4991708557627135
+    },
+    {
+      "feature": "aqi_change_6",
+      "mean_abs_shap": 0.47013640817579777
+    },
+    {
+      "feature": "pm10_mean_6",
+      "mean_abs_shap": 0.4407730992782793
+    },
+    {
+      "feature": "humidity",
+      "mean_abs_shap": 0.4263204575923737
+    },
+    {
+      "feature": "no2",
+      "mean_abs_shap": 0.4215801707059048
+    },
+    {
+      "feature": "pm25_lag_3",
+      "mean_abs_shap": 0.385923823757912
+    },
+    {
+      "feature": "aqi_change_12",
+      "mean_abs_shap": 0.36846630130554936
+    },
+    {
+      "feature": "o3_std_6",
+      "mean_abs_shap": 0.33661274707556005
+    },
+    {
+      "feature": "so2_lag_6",
+      "mean_abs_shap": 0.33510758330279106
+    },
+    {
+      "feature": "hour_sin",
+      "mean_abs_shap": 0.3338565923567027
+    },
+    {
+      "feature": "o3_mean_6",
+      "mean_abs_shap": 0.3300513781893339
+    },
+    {
+      "feature": "o3_lag_24",
+      "mean_abs_shap": 0.30823787367747474
+    },
+    {
+      "feature": "pm10_std_24",
+      "mean_abs_shap": 0.2953948162200201
+    },
+    {
+      "feature": "pm10_lag_12",
+      "mean_abs_shap": 0.29186169006182655
+    },
+    {
+      "feature": "o3_lag_6",
+      "mean_abs_shap": 0.273152336103279
+    },
+    {
+      "feature": "pm25_lag_6",
+      "mean_abs_shap": 0.271678057704897
+    },
+    {
+      "feature": "so2_mean_6",
+      "mean_abs_shap": 0.2680635259001671
+    },
+    {
+      "feature": "so2_lag_12",
+      "mean_abs_shap": 0.23752210155168238
+    },
+    {
+      "feature": "co_std_6",
+      "mean_abs_shap": 0.18654479432413307
+    },
+    {
+      "feature": "o3_lag_3",
+      "mean_abs_shap": 0.18591767755957941
+    },
+    {
+      "feature": "no2_lag_24",
+      "mean_abs_shap": 0.18150999846839114
+    },
+    {
+      "feature": "pm25_mean_6",
+      "mean_abs_shap": 0.16912146996958957
+    },
+    {
+      "feature": "o3_lag_12",
+      "mean_abs_shap": 0.15638667531863273
+    },
+    {
+      "feature": "so2_lag_24",
+      "mean_abs_shap": 0.13719790720448752
+    },
+    {
+      "feature": "co_lag_6",
+      "mean_abs_shap": 0.13208460240804623
+    },
+    {
+      "feature": "pm10_lag_3",
+      "mean_abs_shap": 0.12188874713053034
+    },
+    {
+      "feature": "co_mean_6",
+      "mean_abs_shap": 0.11419808505791783
+    },
+    {
+      "feature": "no2_lag_12",
+      "mean_abs_shap": 0.1068239828442529
+    },
+    {
+      "feature": "no2_mean_6",
+      "mean_abs_shap": 0.10243823442651774
+    },
+    {
+      "feature": "so2_lag_3",
+      "mean_abs_shap": 0.09847360695306027
+    },
+    {
+      "feature": "no2_lag_3",
+      "mean_abs_shap": 0.09594585971644846
+    },
+    {
+      "feature": "co_lag_12",
+      "mean_abs_shap": 0.0907633565463281
+    },
+    {
+      "feature": "no2_std_6",
+      "mean_abs_shap": 0.08904931112119054
+    },
+    {
+      "feature": "no2_lag_6",
+      "mean_abs_shap": 0.08256914308488679
+    },
+    {
+      "feature": "pm25_std_6",
+      "mean_abs_shap": 0.08183284749769276
+    },
+    {
+      "feature": "co_lag_3",
+      "mean_abs_shap": 0.07944433272132301
+    },
+    {
+      "feature": "aqi_std_6",
+      "mean_abs_shap": 0.0776304544970723
+    },
+    {
+      "feature": "pm10_std_6",
+      "mean_abs_shap": 0.0719400780863604
+    },
+    {
+      "feature": "pm10_lag_6",
+      "mean_abs_shap": 0.05612656173252617
+    },
+    {
+      "feature": "so2_std_6",
+      "mean_abs_shap": 0.02802629245262551
+    }
+  ],
+  "note": "Mean absolute SHAP contributions explain the blended residual AQI correction on historical samples. They exclude the separate persistence term, final clipping and rounding. They are not causal effects or live forecast-specific explanations."
+}

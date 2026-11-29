@@ -1,0 +1,249 @@
+name: AirSense CI
+
+# ==================================================
+# AUTOMATIC WORKFLOW TRIGGERS
+# ==================================================
+
+on:
+  push:
+    branches:
+      - main
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+# ==================================================
+# SECURITY AND CONCURRENCY
+# ==================================================
+
+permissions:
+  contents: read
+
+concurrency:
+  group: airsense-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+# ==================================================
+# CONTINUOUS INTEGRATION
+# ==================================================
+
+jobs:
+
+  build-and-test:
+
+    name: Build, Test and Security Audit
+
+    runs-on: ubuntu-24.04
+
+    timeout-minutes: 30
+
+    env:
+      COMPOSE_FILE: compose.yaml
+      COMPOSE_PROJECT_NAME: airsense-ci
+
+    steps:
+
+      # ============================================
+      # 1. CHECK OUT SOURCE CODE
+      # ============================================
+
+      - name: Checkout repository
+
+        uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+
+        with:
+          persist-credentials: false
+
+
+      # ============================================
+      # 2. VALIDATE REPOSITORY CONTENTS
+      # ============================================
+
+      - name: Check repository safety
+
+        run: python3 scripts/check_repository.py
+
+
+      # ============================================
+      # 3. PREPARE DISPOSABLE TEST CREDENTIALS
+      # ============================================
+
+      - name: Generate isolated CI credentials
+
+        run: python3 scripts/ci_prepare.py
+
+
+      # ============================================
+      # 4. VALIDATE DOCKER
+      # ============================================
+
+      - name: Validate Docker Compose configuration
+
+        run: |
+          docker --version
+          docker compose version
+          docker compose config --quiet
+          docker compose config --services
+
+
+      # ============================================
+      # 5. BUILD APPLICATION IMAGES
+      # ============================================
+
+      - name: Build backend and frontend images
+
+        id: build
+
+        run: |
+          docker compose build backend frontend
+
+
+      # ============================================
+      # 6. RUN EXISTING AUTOMATED BACKEND TESTS
+      # ============================================
+
+      - name: Run backend unit tests
+
+        run: |
+          docker compose run --rm --no-deps -T \
+            -e DATABASE_URL=sqlite:////tmp/airsense-ci-test.db \
+            -e DATA_MODE=demo \
+            -e AIRSENSE_SECURITY=off \
+            -e AIRSENSE_SECURE_COOKIE=false \
+            -e AUTO_TRAIN_DEMO=true \
+            backend \
+            python -m unittest discover -s tests -v
+
+
+      # ============================================
+      # 7. VERIFY PYTHON DEPENDENCIES
+      # ============================================
+
+      - name: Validate Python package compatibility
+
+        run: |
+          docker compose run --rm --no-deps -T \
+            backend python -m pip check
+
+
+      # ============================================
+      # 8. VERIFY TRAINED MODEL ARTIFACT
+      # ============================================
+
+      - name: Verify temporal model loading
+
+        run: |
+          docker compose run --rm --no-deps -T \
+            backend python -c "
+          from app.temporal import load_temporal_model
+          bundle = load_temporal_model()
+          assert len(bundle['features']) == 75
+          assert bundle['report']['beats_persistence'] is True
+          print('Temporal model verification passed.')
+          "
+
+
+      # ============================================
+      # 9. START INTEGRATION TEST SERVICES
+      # ============================================
+
+      - name: Start PostgreSQL, FastAPI and Nginx
+
+        run: |
+          docker compose pull db
+
+          docker compose up -d \
+            --no-build \
+            --wait \
+            --wait-timeout 240 \
+            db backend frontend
+
+          docker compose ps
+
+
+      # ============================================
+      # 10. REAL POSTGRESQL INTEGRATION TESTING
+      # ============================================
+
+      - name: Run application smoke tests
+
+        run: |
+          python3 scripts/smoke_test.py --write-test
+
+
+      # ============================================
+      # 11. PYTHON DEPENDENCY VULNERABILITY AUDIT
+      # ============================================
+
+      - name: Audit installed Python dependencies
+
+        if: ${{ steps.build.outcome == 'success' && !cancelled() }}
+
+        run: |
+          docker compose run --rm --no-deps -T \
+            backend python -m pip freeze \
+            > "$RUNNER_TEMP/airsense-python-lock.txt"
+
+          python3 -m venv "$RUNNER_TEMP/airsense-audit"
+
+          "$RUNNER_TEMP/airsense-audit/bin/python" \
+            -m pip install pip-audit
+
+          "$RUNNER_TEMP/airsense-audit/bin/python" \
+            -m pip_audit \
+            --no-deps \
+            --disable-pip \
+            -r "$RUNNER_TEMP/airsense-python-lock.txt"
+
+
+      # ============================================
+      # 12. JAVASCRIPT DEPENDENCY SECURITY AUDIT
+      # ============================================
+
+      - name: Audit frontend dependencies
+
+        if: ${{ steps.build.outcome == 'success' && !cancelled() }}
+
+        run: |
+          docker run --rm \
+            -v "$GITHUB_WORKSPACE/frontend:/source:ro" \
+            node:22-bookworm-slim \
+            sh -ec '
+              mkdir -p /tmp/airsense-audit
+              cd /tmp/airsense-audit
+              cp /source/package.json .
+              cp /source/package-lock.json .
+              npm audit --audit-level=high
+            '
+
+
+      # ============================================
+      # 13. PRINT LOGS IF VALIDATION FAILS
+      # ============================================
+
+      - name: Show diagnostic logs
+
+        if: failure()
+
+        run: |
+          docker compose ps -a || true
+
+          docker compose logs \
+            --no-color \
+            --tail=100 \
+            db backend frontend || true
+
+
+      # ============================================
+      # 14. CLEAN UP DISPOSABLE CI ENVIRONMENT
+      # ============================================
+
+      - name: Remove CI containers and test database
+
+        if: always()
+
+        run: |
+          docker compose down -v --remove-orphans || true

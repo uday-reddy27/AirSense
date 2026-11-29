@@ -1,0 +1,358 @@
+name: airsense-phase11
+
+# ==================================================
+# SHARED LOGGING CONFIGURATION
+# ==================================================
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+
+# ==================================================
+# SHARED PYTHON RUNTIME CONFIGURATION
+# ==================================================
+
+x-app-runtime: &app-runtime
+
+  image: airsense-backend:phase11
+
+  pull_policy: never
+
+  init: true
+
+  restart: unless-stopped
+
+  stop_grace_period: 45s
+
+  security_opt:
+    - no-new-privileges:true
+
+  cap_drop:
+    - ALL
+
+  environment:
+
+    DB_HOST: db
+
+    DB_PORT: "5432"
+
+    DATA_MODE: live
+
+    AUTO_TRAIN_DEMO: "false"
+
+    AIRSENSE_SECURITY: "on"
+
+    AIRSENSE_SECURE_COOKIE: "false"
+
+    AIRSENSE_ALLOWED_ORIGINS: "http://127.0.0.1:8080,http://localhost:8080"
+
+    CORS_ORIGINS: "http://127.0.0.1:8080,http://localhost:8080"
+
+    TZ: UTC
+
+  networks:
+    - airsense_network
+
+  logging: *logging
+
+
+# ==================================================
+# AIRSENSE SERVICES
+# ==================================================
+
+services:
+
+  # ================================================
+  # 1. POSTGRESQL DATABASE
+  # ================================================
+
+  db:
+
+    image: postgres:18
+
+    restart: unless-stopped
+
+    stop_grace_period: 60s
+
+    environment:
+
+      POSTGRES_USER: postgres
+
+      POSTGRES_DB: postgres
+
+      POSTGRES_PASSWORD_FILE: /run/secrets/db_admin_password
+
+      POSTGRES_INITDB_ARGS: "--auth-host=scram-sha-256"
+
+      TZ: UTC
+
+    secrets:
+
+      - db_admin_password
+
+      - db_app_password
+
+    volumes:
+
+      - postgres_data:/var/lib/postgresql
+
+      - ./docker/init-db.sh:/docker-entrypoint-initdb.d/00-airsense.sh:ro
+
+    networks:
+
+      - airsense_network
+
+    healthcheck:
+
+      test:
+
+        - CMD-SHELL
+
+        - >-
+          PGPASSWORD="$$(cat /run/secrets/db_app_password)"
+          psql -h 127.0.0.1 -U airsense_user
+          -d airsense_db -tAc 'SELECT 1'
+          | grep -qx 1
+
+      interval: 10s
+
+      timeout: 5s
+
+      retries: 12
+
+      start_period: 30s
+
+    logging: *logging
+
+
+  # ================================================
+  # 2. FASTAPI BACKEND
+  # ================================================
+
+  backend:
+
+    <<: *app-runtime
+
+    build:
+
+      context: ./backend
+
+      dockerfile: Dockerfile
+
+    command:
+
+      - python
+
+      - -m
+
+      - app.container_runtime
+
+      - backend
+
+    secrets:
+
+      - db_app_password
+
+      - openweather_key
+
+      - operator_password
+
+    depends_on:
+
+      db:
+
+        condition: service_healthy
+
+    expose:
+
+      - "8000"
+
+    healthcheck:
+
+      test:
+
+        - CMD
+
+        - python
+
+        - -c
+
+        - "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/api/health', timeout=5).close()"
+
+      interval: 30s
+
+      timeout: 10s
+
+      retries: 5
+
+      start_period: 90s
+
+
+  # ================================================
+  # 3. AUTOMATIC MONITORING WORKER
+  # ================================================
+
+  worker:
+
+    <<: *app-runtime
+
+    command:
+
+      - python
+
+      - -m
+
+      - app.container_runtime
+
+      - worker
+
+    secrets:
+
+      - db_app_password
+
+      - openweather_key
+
+    depends_on:
+
+      db:
+
+        condition: service_healthy
+
+      backend:
+
+        condition: service_healthy
+
+    healthcheck:
+
+      test:
+
+        - CMD
+
+        - python
+
+        - -m
+
+        - app.container_runtime
+
+        - worker-health
+
+      interval: 30s
+
+      timeout: 15s
+
+      retries: 3
+
+      start_period: 90s
+
+
+  # ================================================
+  # 4. REACT + NGINX FRONTEND
+  # ================================================
+
+  frontend:
+
+    image: airsense-frontend:phase11
+
+    pull_policy: never
+
+    build:
+
+      context: ./frontend
+
+      dockerfile: Dockerfile
+
+    restart: unless-stopped
+
+    security_opt:
+
+      - no-new-privileges:true
+
+    cap_drop:
+
+      - ALL
+
+    depends_on:
+
+      backend:
+
+        condition: service_healthy
+
+    ports:
+
+      - "127.0.0.1:8080:8080"
+
+    networks:
+
+      - airsense_network
+
+    healthcheck:
+
+      test:
+
+        - CMD
+
+        - wget
+
+        - -q
+
+        - -O
+
+        - /dev/null
+
+        - http://127.0.0.1:8080/healthz
+
+      interval: 30s
+
+      timeout: 5s
+
+      retries: 3
+
+      start_period: 15s
+
+    logging: *logging
+
+
+# ==================================================
+# PERSISTENT DATABASE STORAGE
+# ==================================================
+
+volumes:
+
+  postgres_data:
+
+
+# ==================================================
+# PRIVATE APPLICATION NETWORK
+# ==================================================
+
+networks:
+
+  airsense_network:
+
+    driver: bridge
+
+
+# ==================================================
+# DOCKER SECRETS
+# ==================================================
+
+secrets:
+
+  db_admin_password:
+
+    file: ./secrets/db_admin_password
+
+  db_app_password:
+
+    file: ./secrets/db_app_password
+
+  openweather_key:
+
+    file: ./secrets/openweather_key
+
+  operator_password:
+
+    file: ./secrets/operator_password

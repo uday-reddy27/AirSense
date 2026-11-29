@@ -1,0 +1,38 @@
+{
+  "training_source": "synthetic_demo",
+  "horizon_hours": 24,
+  "features": [
+    "pm25",
+    "pm10",
+    "no2",
+    "so2",
+    "co",
+    "o3",
+    "temperature",
+    "humidity",
+    "wind_speed",
+    "pressure"
+  ],
+  "metrics": {
+    "mae": 18.651348656953,
+    "rmse": 24.969994557493823,
+    "r2": 0.8848362900050135,
+    "persistence_mae": 22.691951112386054,
+    "train_rows": 20364,
+    "test_rows": 5130,
+    "test_start": "2024-05-23 09:00:00+00:00"
+  },
+  "feature_importance": {
+    "pm25": 0.8568677306175232,
+    "pm10": 0.04849397763609886,
+    "no2": 0.0052195824682712555,
+    "so2": 0.004500984214246273,
+    "co": 0.021661922335624695,
+    "o3": 0.014151894487440586,
+    "temperature": 0.03282104432582855,
+    "humidity": 0.005043254233896732,
+    "wind_speed": 0.005911292973905802,
+    "pressure": 0.0053282324224710464
+  },
+  "label": "Simulated PM2.5-based illustrative AQI, not official CPCB AQI"
+}

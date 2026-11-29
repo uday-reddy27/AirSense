@@ -1,0 +1,11 @@
+fastapi==0.128.2
+uvicorn==0.48.0
+pydantic==2.13.5
+xgboost==3.1.3
+scikit-learn==1.8.0
+pandas==2.2.3
+numpy==2.3.5
+SQLAlchemy==2.0.50
+psycopg[binary]==3.2.9
+httpx==0.28.1
+joblib==1.5.3

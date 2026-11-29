@@ -1,0 +1,113 @@
+# ==================================================
+# AIRSENSE — CREDENTIALS AND SENSITIVE CONFIGURATION
+# ==================================================
+
+.env
+.env.*
+!.env.example
+
+secrets/
+credentials/
+*.pem
+*.key
+*.p12
+*.pfx
+.pgpass
+pgpass.conf
+
+# ==================================================
+# PYTHON ENVIRONMENTS AND GENERATED FILES
+# ==================================================
+
+.venv/
+venv/
+env/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage
+htmlcov/
+*.egg-info/
+
+# ==================================================
+# FRONTEND GENERATED FILES
+# ==================================================
+
+node_modules/
+dist/
+.vite/
+coverage/
+npm-debug.log*
+
+# ==================================================
+# DATABASE FILES AND BACKUPS
+# ==================================================
+
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+*.sqlite-wal
+*.sqlite-shm
+
+backups/
+*.backup
+*.dump
+*.sql.gz
+
+# ==================================================
+# HISTORICAL DATA AND GENERATED REPORTS
+# ==================================================
+
+backend/data/
+*.csv
+reports/
+
+# ==================================================
+# MACHINE LEARNING ARTIFACTS
+# ==================================================
+
+# Exclude undeployed models by default.
+
+/backend/models/*
+
+# Preserve artifacts required by the Docker build.
+
+!/backend/models/aqi.joblib
+!/backend/models/aqi.json
+!/backend/models/aqi_temporal.joblib
+!/backend/models/aqi_temporal.json
+!/backend/models/aqi_temporal_shap.json
+
+# ==================================================
+# TEMPORARY FILES AND BACKUPS
+# ==================================================
+
+*.bak
+*.tmp
+*.log
+*.zip
+*.tar
+*.tar.gz
+*.7z
+
+install_phase*.py
+
+# ==================================================
+# SECURITY AUDIT OUTPUTS
+# ==================================================
+
+security-audit/
+gitleaks-report.json
+
+# ==================================================
+# EDITOR AND OPERATING SYSTEM FILES
+# ==================================================
+
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+Desktop.ini

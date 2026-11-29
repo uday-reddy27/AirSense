@@ -1,0 +1,258 @@
+
+/* ================================================
+   AIRSENSE ANALYTICS WORKSPACE
+   ================================================ */
+
+.analytics-workspace {
+  display: flex;
+  flex-direction: column;
+  gap: 20px;
+  min-width: 0;
+}
+
+.analytics-workspace .notice {
+  margin: 0;
+}
+
+.analytics-workspace .metric-grid {
+  margin: 0;
+}
+
+.analytics-workspace .panel {
+  min-width: 0;
+}
+
+
+/* ================================================
+   FILTER CONTROLS
+   ================================================ */
+
+.analytics-presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-bottom: 18px;
+}
+
+.analytics-filter-grid {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fit, minmax(170px, 1fr));
+  gap: 16px;
+  margin-bottom: 18px;
+}
+
+.analytics-filter-grid input[type="date"],
+.analytics-filter-grid select {
+  width: 100%;
+  min-width: 0;
+  padding: 12px;
+  margin-top: 6px;
+  background: #f7faf9;
+  color: #192d37;
+  border: 1px solid #dce7e3;
+  border-radius: 8px;
+  font: inherit;
+}
+
+.analytics-filter-grid input:focus,
+.analytics-filter-grid select:focus {
+  outline: 2px solid #39877c;
+  outline-offset: 2px;
+}
+
+
+/* ================================================
+   REPORT HEADING
+   ================================================ */
+
+.analytics-report-heading {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 14px;
+  padding: 18px;
+  background: white;
+  border: 1px solid #dce7e3;
+  border-radius: 12px;
+}
+
+.analytics-report-heading h2 {
+  margin: 0 0 8px;
+  font-size: 18px;
+  font-weight: 700;
+  color: #192d37;
+}
+
+.analytics-report-heading p {
+  font-size: 12px;
+  color: #647c82;
+  margin: 4px 0;
+}
+
+.analytics-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.analytics-actions a {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  text-decoration: none;
+}
+
+
+/* ================================================
+   STATISTICAL CARDS AND CHARTS
+   ================================================ */
+
+.analytics-stat-grid {
+  display: grid;
+  grid-template-columns:
+    repeat(auto-fit, minmax(200px, 1fr));
+  gap: 8px 18px;
+  margin: 20px 0;
+}
+
+.analytics-inner-card {
+  padding: 14px;
+  border: 1px solid #e0e9e5;
+  border-radius: 10px;
+  min-width: 0;
+}
+
+.analytics-inner-card h3 {
+  font-size: 14px;
+  font-weight: 600;
+  margin-bottom: 15px;
+  color: #192d37;
+}
+
+.analytics-workspace .table-wrap {
+  margin-top: 16px;
+  overflow-x: auto;
+}
+
+.analytics-workspace .small-note {
+  line-height: 1.6;
+  margin-top: 12px;
+}
+
+.analytics-workspace .panel > .metric-grid {
+  margin-top: 16px;
+  margin-bottom: 16px;
+}
+
+.analytics-workspace .analytics-chart {
+  min-width: 0;
+}
+
+
+/* ================================================
+   MOBILE RESPONSIVE DESIGN
+   ================================================ */
+
+@media (max-width: 600px) {
+
+  .analytics-filter-grid {
+    grid-template-columns: 1fr;
+  }
+
+  .analytics-report-heading {
+    align-items: flex-start;
+    flex-direction: column;
+  }
+
+  .analytics-actions {
+    width: 100%;
+  }
+
+  .analytics-stat-grid {
+    grid-template-columns: 1fr;
+  }
+
+}
+
+
+/* ================================================
+   PRINTABLE AIRSENSE REPORT
+   ================================================ */
+
+@media print {
+
+  @page {
+    size: A4 landscape;
+    margin: 12mm;
+  }
+
+  body:has(.analytics-workspace) {
+    background: white !important;
+    overflow: visible !important;
+  }
+
+  body:has(.analytics-workspace) .sidebar,
+  body:has(.analytics-workspace) .top,
+  body:has(.analytics-workspace) footer,
+  body:has(.analytics-workspace) .page-heading,
+  .analytics-controls,
+  .analytics-actions,
+  .analytics-chart,
+  .analytics-workspace button,
+  .analytics-workspace select {
+    display: none !important;
+  }
+
+  body:has(.analytics-workspace) .shell,
+  body:has(.analytics-workspace) main,
+  body:has(.analytics-workspace) .content {
+    display: block !important;
+    position: static !important;
+    width: 100% !important;
+    max-width: none !important;
+    height: auto !important;
+    margin: 0 !important;
+    padding: 0 !important;
+    overflow: visible !important;
+  }
+
+  .analytics-workspace {
+    display: block;
+    font-size: 11px;
+  }
+
+  .analytics-workspace .panel,
+  .analytics-workspace .notice,
+  .analytics-report-heading {
+    box-shadow: none !important;
+    background: white !important;
+    margin-bottom: 12px;
+    break-inside: avoid-page;
+  }
+
+  .analytics-workspace .table-wrap {
+    overflow: visible !important;
+  }
+
+  .analytics-workspace table {
+    width: 100%;
+    font-size: 9px;
+  }
+
+  .analytics-workspace th,
+  .analytics-workspace td {
+    white-space: normal !important;
+    padding: 6px !important;
+  }
+
+  .analytics-workspace .metric strong {
+    font-size: 22px;
+  }
+
+  .analytics-workspace .small-note {
+    color: #444 !important;
+  }
+
+}

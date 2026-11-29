@@ -1,0 +1,11 @@
+test_categories (test_api.APITests.test_categories) ... ok
+test_health_and_model (test_api.APITests.test_health_and_model) ... ok
+test_live_provider_mock (test_api.APITests.test_live_provider_mock) ... ok
+test_manual_and_invalid (test_api.APITests.test_manual_and_invalid) ... ok
+test_monitor_and_history (test_api.APITests.test_monitor_and_history) ... ok
+test_unknown_city (test_api.APITests.test_unknown_city) ... ok
+
+----------------------------------------------------------------------
+Ran 6 tests in 0.047s
+
+OK

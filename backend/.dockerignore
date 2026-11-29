@@ -1,0 +1,52 @@
+# Python environments
+.venv/
+venv/
+
+# Python caches
+__pycache__/
+**/__pycache__/
+*.pyc
+**/*.pyc
+.pytest_cache/
+
+# Credentials
+.env
+.env.*
+**/.env
+**/.env.*
+secrets/
+**/secrets/
+*.pem
+*.key
+
+# Local databases
+*.db
+*.db-*
+*.sqlite
+*.sqlite3
+
+# Training datasets
+data/
+
+# Exclude undeployed models
+models/*
+!models/aqi.joblib
+!models/aqi.json
+!models/aqi_temporal.joblib
+!models/aqi_temporal.json
+!models/aqi_temporal_shap.json
+
+# Backups and logs
+backups/
+*.bak
+**/*.bak
+*.tmp
+**/*.tmp
+*.dump
+*.backup
+*.log
+
+# Development files
+.git/
+.vscode/
+.idea/

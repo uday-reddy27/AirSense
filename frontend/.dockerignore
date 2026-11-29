@@ -1,0 +1,33 @@
+# Installed dependencies
+node_modules/
+
+# Generated frontend files
+dist/
+.vite/
+
+# Environment files
+.env
+.env.*
+**/.env
+**/.env.*
+
+# Secrets
+secrets/
+*.key
+*.pem
+
+# Backups
+*.bak
+**/*.bak
+*.tmp
+**/*.tmp
+backups/
+
+# Logs
+*.log
+npm-debug.log*
+
+# Development files
+.git/
+.vscode/
+.idea/
