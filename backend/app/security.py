@@ -1,13 +1,16 @@
-
 import asyncio
 import hashlib
 import hmac
+import logging
 import os
 import secrets
 import threading
 import time
 
 from collections import deque
+from urllib.parse import urlsplit
+
+from sqlalchemy.exc import SQLAlchemyError
 
 from fastapi import APIRouter, Request
 
@@ -25,6 +28,8 @@ from fastapi.exception_handlers import (
 # ==================================================
 # 1. SECURITY CONFIGURATION
 # ==================================================
+
+logger = logging.getLogger(__name__)
 
 COOKIE_NAME = "airsense_session"
 
@@ -71,7 +76,8 @@ class SecurityState:
         enabled,
         password,
         origins,
-        secure_cookie=False
+        secure_cookie=False,
+        store=None
     ):
 
         self.enabled = enabled
@@ -79,6 +85,7 @@ class SecurityState:
         self.origins = set(origins)
 
         self.secure_cookie = secure_cookie
+        self.store = store
 
         self.lock = threading.RLock()
 
@@ -136,7 +143,17 @@ class SecurityState:
     # Create and validate server-side sessions
     # ----------------------------------------------
 
+    def _store_call(self, method, *args):
+        try:
+            return method(*args)
+        except SQLAlchemyError as exc:
+            # Never include SQL parameters, credentials or tokens in logs.
+            logger.warning("Security storage unavailable: %s", type(exc).__name__)
+            raise HTTPException(503, "Security service temporarily unavailable.") from None
+
     def create_session(self):
+        if self.store is not None:
+            return self._store_call(self.store.create_session, SESSION_SECONDS)
 
         now = time.monotonic()
 
@@ -172,6 +189,9 @@ class SecurityState:
 
             return True
 
+        if self.store is not None:
+            return self._store_call(self.store.is_valid, token)
+
         if not token or len(token) > 128:
 
             return False
@@ -194,6 +214,10 @@ class SecurityState:
 
 
     def revoke(self, token):
+        if self.store is not None:
+            self._store_call(self.store.revoke_session, token)
+            return
+
 
         with self.lock:
 
@@ -205,6 +229,13 @@ class SecurityState:
     # ----------------------------------------------
 
     def allow(self, client, bucket, limit):
+        if self.store is not None:
+            # Single-operator deployment: share limits across all instances.
+            # Do not trust caller-supplied X-Forwarded-For values.
+            return self._store_call(
+                self.store.allow_request, bucket, "operator-global", limit, RATE_WINDOW
+            )
+
 
         now = time.monotonic()
 
@@ -383,123 +414,118 @@ class SecurityMiddleware:
         )
 
 
-        # ------------------------------------------
-        # General API rate limit
-        # ------------------------------------------
+        try:
+            # ------------------------------------------
+            # General API rate limit
+            # ------------------------------------------
 
-        if not security.allow(
-            client,
-            "general",
-            240
-        ):
+            if not (security.store is not None and path == "/api/health" and method in {"GET", "HEAD"}) and not await asyncio.to_thread(
+                security.allow, client, "general", 240
+            ):
 
-            await reject(
-                429,
-                "Too many requests.",
-                {"Retry-After": "60"}
-            )
+                await reject(
+                    429,
+                    "Too many requests.",
+                    {"Retry-After": "60"}
+                )
 
-            return
+                return
 
 
-        # ------------------------------------------
-        # Cross-site request protection
-        # ------------------------------------------
+            # ------------------------------------------
+            # Cross-site request protection
+            # ------------------------------------------
 
-        origin = request.headers.get("origin")
+            origin = request.headers.get("origin")
 
-        if (
-            origin is not None
-            and origin not in security.origins
-        ):
-
-            await reject(
-                403,
-                "Untrusted request origin."
-            )
-
-            return
-
-        if method not in {
-            "GET",
-            "HEAD",
-            "OPTIONS"
-        }:
-
-            if origin not in security.origins:
+            if (
+                origin is not None
+                and origin not in security.origins
+            ):
 
                 await reject(
                     403,
-                    "Trusted request origin required."
+                    "Untrusted request origin."
                 )
 
                 return
 
+            if method not in {
+                "GET",
+                "HEAD",
+                "OPTIONS"
+            }:
 
-        # ------------------------------------------
-        # Require authentication
-        # ------------------------------------------
+                if origin not in security.origins:
 
-        token = request.cookies.get(
-            COOKIE_NAME
-        )
+                    await reject(
+                        403,
+                        "Trusted request origin required."
+                    )
 
-        if path not in PUBLIC_PATHS:
-
-            if not security.authenticated(token):
-
-                await reject(
-                    401,
-                    "Authentication required."
-                )
-
-                return
+                    return
 
 
-        # ------------------------------------------
-        # Login brute-force protection
-        # ------------------------------------------
+            # ------------------------------------------
+            # Require authentication
+            # ------------------------------------------
 
-        if (
-            path == "/api/auth/login"
-            and method == "POST"
-        ):
+            token = request.cookies.get(
+                COOKIE_NAME
+            )
 
-            if not security.allow(
-                client,
-                "login",
-                5
+            if path not in PUBLIC_PATHS:
+
+                if not await asyncio.to_thread(security.authenticated, token):
+
+                    await reject(
+                        401,
+                        "Authentication required."
+                    )
+
+                    return
+
+
+            # ------------------------------------------
+            # Login brute-force protection
+            # ------------------------------------------
+
+            if (
+                path == "/api/auth/login"
+                and method == "POST"
             ):
 
-                await reject(
-                    429,
-                    "Too many login attempts.",
-                    {"Retry-After": "60"}
-                )
+                if not await asyncio.to_thread(security.allow, client, "login", 5):
 
-                return
+                    await reject(
+                        429,
+                        "Too many login attempts.",
+                        {"Retry-After": "60"}
+                    )
+
+                    return
 
 
-        # ------------------------------------------
-        # Expensive operations protection
-        # ------------------------------------------
+            # ------------------------------------------
+            # Expensive operations protection
+            # ------------------------------------------
 
-        if path.rstrip("/") in EXPENSIVE_PATHS:
+            if path.rstrip("/") in EXPENSIVE_PATHS:
 
-            if not security.allow(
-                client,
-                "expensive",
-                12
-            ):
+                if not await asyncio.to_thread(security.allow, client, "expensive", 12):
 
-                await reject(
-                    429,
-                    "Forecast request limit reached.",
-                    {"Retry-After": "60"}
-                )
+                    await reject(
+                        429,
+                        "Forecast request limit reached.",
+                        {"Retry-After": "60"}
+                    )
 
-                return
+                    return
 
+
+        except HTTPException as exc:
+            await reject(exc.status_code, exc.detail, exc.headers)
+            return
 
         # ------------------------------------------
         # Limit request-body size
@@ -734,12 +760,9 @@ def authentication_router(security):
 
         # Revoke any previous browser session.
 
-        security.revoke(
+        await asyncio.to_thread(security.revoke, request.cookies.get(COOKIE_NAME))
 
-            request.cookies.get(COOKIE_NAME)
-        )
-
-        token = security.create_session()
+        token = await asyncio.to_thread(security.create_session)
 
         if token is None:
 
@@ -818,7 +841,8 @@ def install_security(
 
     password=None,
 
-    origins=None
+    origins=None,
+    store=None
 ):
 
     if enabled is None:
@@ -873,6 +897,28 @@ def install_security(
             if origin.strip()
         ]
 
+    cloud_setting = os.getenv("AIRSENSE_CLOUD_MODE", "off").strip().lower()
+    if cloud_setting not in {"on", "off"}:
+        raise RuntimeError("Invalid AIRSENSE_CLOUD_MODE value.")
+    persistent = cloud_setting == "on" or store is not None
+    if persistent:
+        if not enabled:
+            raise RuntimeError("Persistent security must be enabled.")
+        if not origins:
+            raise RuntimeError("At least one HTTPS origin is required.")
+        for origin in origins:
+            parts = urlsplit(origin)
+            if (parts.scheme != "https" or not parts.hostname or parts.username
+                    or parts.password or parts.path or parts.query or parts.fragment
+                    or origin != f"https://{parts.netloc}" or "*" in origin):
+                raise RuntimeError("Persistent security requires exact HTTPS origins.")
+        if store is None:
+            from . import database as db
+            from .persistent_security import CappedPostgreSQLSecurityStore
+            if not db.CLOUD_MODE:
+                raise RuntimeError("Cloud database configuration must be enabled before import.")
+            store = CappedPostgreSQLSecurityStore(db.engine)
+
     security = SecurityState(
 
         enabled=enabled,
@@ -881,9 +927,11 @@ def install_security(
 
         origins=origins,
 
+        store=store,
+
         secure_cookie=(
 
-            os.getenv(
+            persistent or os.getenv(
 
                 "AIRSENSE_SECURE_COOKIE",
 
