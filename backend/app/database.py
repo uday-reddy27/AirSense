@@ -1,4 +1,3 @@
-
 import os
 
 from datetime import datetime, timezone
@@ -22,20 +21,46 @@ from sqlalchemy.orm import (
     Session
 )
 
+from .cloud_database import (
+    cloud_mode_enabled,
+    normalize_cloud_url,
+    create_cloud_engine
+)
+
 
 # ==================================================
 # 1. DATABASE CONFIGURATION
 # ==================================================
 
-DATABASE_URL = (
+CLOUD_MODE = cloud_mode_enabled()
 
-    os.getenv("DATABASE_URL", "").strip()
+RAW_DATABASE_URL = os.getenv(
+    "DATABASE_URL",
+    ""
+).strip()
 
-    or "sqlite:///./aqi.db"
 
-)
+if CLOUD_MODE:
 
-database_url = make_url(DATABASE_URL)
+    database_url = normalize_cloud_url(
+        RAW_DATABASE_URL
+    )
+
+    DATABASE_URL = database_url.render_as_string(
+        hide_password=False
+    )
+
+else:
+
+    DATABASE_URL = (
+
+        RAW_DATABASE_URL
+
+        or "sqlite:///./aqi.db"
+    )
+
+    database_url = make_url(DATABASE_URL)
+
 
 DATABASE_BACKEND = (
     database_url.get_backend_name()
@@ -46,10 +71,14 @@ DATABASE_BACKEND = (
 # 2. DATABASE CONNECTION ENGINE
 # ==================================================
 
-if DATABASE_BACKEND == "sqlite":
+if CLOUD_MODE:
 
-    # Preserve SQLite compatibility for local
-    # fallback and automated backend tests.
+    engine = create_cloud_engine(
+        RAW_DATABASE_URL
+    )
+
+
+elif DATABASE_BACKEND == "sqlite":
 
     engine = create_engine(
 
@@ -60,14 +89,13 @@ if DATABASE_BACKEND == "sqlite":
         hide_parameters=True,
 
         connect_args={
+
             "check_same_thread": False
         }
     )
 
 
 elif DATABASE_BACKEND == "postgresql":
-
-    # PostgreSQL connection pool configuration.
 
     engine = create_engine(
 
@@ -86,6 +114,7 @@ elif DATABASE_BACKEND == "postgresql":
         hide_parameters=True,
 
         connect_args={
+
             "connect_timeout": 10
         }
     )
