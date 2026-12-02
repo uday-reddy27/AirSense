@@ -420,6 +420,8 @@ def main(argv=None):
             "%(name)s: %(message)s"
         )
     )
+    logging.getLogger("httpx").setLevel(logging.WARNING)
+    logging.getLogger("httpcore").setLevel(logging.WARNING)
 
     db = None
 
