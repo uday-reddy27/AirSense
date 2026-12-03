@@ -1,0 +1,448 @@
+name: AirSense Cloud Release Validation
+
+on:
+  push:
+    branches:
+      - main
+      - phase13-cloud-deployment
+
+  pull_request:
+    branches:
+      - main
+
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: airsense-cloud-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+
+  validate-release:
+
+    name: Cloud Release Quality Gates
+
+    runs-on: ubuntu-24.04
+
+    timeout-minutes: 45
+
+    env:
+      COMPOSE_FILE: compose.yaml
+      COMPOSE_PROJECT_NAME: airsense-ci
+      PYTHONUNBUFFERED: "1"
+
+    steps:
+
+      # ==============================================
+      # 1. CHECKOUT SOURCE
+      # ==============================================
+
+      - name: Checkout source repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+
+      # ==============================================
+      # 2. VERIFY REQUIRED FILES
+      # ==============================================
+
+      - name: Verify required release files
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          required_files=(
+            "compose.yaml"
+            "backend/Dockerfile"
+            "backend/requirements.txt"
+            "backend/model-constraints.txt"
+            "backend/app/scheduled_monitor.py"
+            "backend/app/scheduler_health_runtime.py"
+            "backend/app/validate_release_image.py"
+            "backend/app/sql/001_scheduled_monitoring.sql"
+            "backend/tests/test_scheduled_pg.py"
+            "frontend/Dockerfile"
+            "frontend/package-lock.json"
+            "deploy/catalyst/Dockerfile"
+            "deploy/catalyst/.dockerignore"
+            "scripts/ci_prepare.py"
+          )
+
+          for file in "${required_files[@]}"; do
+            test -f "$file"
+            echo "PASS: $file"
+          done
+
+
+      # ==============================================
+      # 3. PREPARE DISPOSABLE CI ENVIRONMENT
+      # ==============================================
+
+      - name: Prepare isolated CI environment
+        run: |
+          python3 scripts/ci_prepare.py
+          docker compose version
+          docker compose config --quiet
+
+
+      # ==============================================
+      # 4. BUILD APPLICATION IMAGES
+      # ==============================================
+
+      - name: Build backend and frontend images
+        run: |
+          docker compose build backend frontend
+
+
+      # ==============================================
+      # 5. BACKEND REGRESSION TESTS
+      # ==============================================
+
+      - name: Run backend regression tests
+        run: |
+          docker run --rm \
+            --network none \
+            -e AIRSENSE_CLOUD_MODE=off \
+            -e AIRSENSE_SECURITY=off \
+            -e AIRSENSE_SECURE_COOKIE=false \
+            -e AIRSENSE_RUN_PG_SECURITY_TESTS=0 \
+            -e AIRSENSE_RUN_PG_SCHEDULER_TESTS=0 \
+            -e DATA_MODE=demo \
+            -e AUTO_TRAIN_DEMO=false \
+            -e DATABASE_URL=sqlite:////tmp/airsense-ci.db \
+            --entrypoint python \
+            airsense-backend:phase11 \
+            -m unittest discover -s tests -v
+
+
+      # ==============================================
+      # 6. PYTHON DEPENDENCY CONSISTENCY
+      # ==============================================
+
+      - name: Verify installed Python dependencies
+        run: |
+          docker run --rm \
+            --entrypoint python \
+            airsense-backend:phase11 \
+            -m pip check
+
+
+      # ==============================================
+      # 7. START POSTGRESQL
+      # ==============================================
+
+      - name: Start isolated PostgreSQL container
+        run: |
+          docker compose up \
+            -d \
+            --wait \
+            --wait-timeout 120 \
+            db
+
+
+      # ==============================================
+      # 8. CREATE ISOLATED TEST DATABASES
+      # ==============================================
+
+      - name: Prepare PostgreSQL integration databases
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for database in \
+            airsense_security_test \
+            airsense_scheduler_test
+          do
+
+            exists=$(docker compose exec -T db \
+              psql -U postgres -d postgres -tAc \
+              "SELECT 1 FROM pg_database WHERE datname = '$database'")
+
+            if [ "$exists" != "1" ]; then
+
+              docker compose exec -T db \
+                psql -U postgres -d postgres \
+                -v ON_ERROR_STOP=1 \
+                -c "CREATE DATABASE $database OWNER airsense_user;"
+
+            fi
+
+            echo "Test database ready: $database"
+
+          done
+
+
+      # ==============================================
+      # 9. POSTGRESQL SECURITY TESTS
+      # ==============================================
+
+      - name: Run PostgreSQL security integration tests
+        run: |
+          docker compose run \
+            --rm \
+            --no-deps \
+            -e AIRSENSE_CLOUD_MODE=off \
+            -e AIRSENSE_SECURITY=off \
+            -e AIRSENSE_SECURE_COOKIE=false \
+            -e DATA_MODE=demo \
+            -e AUTO_TRAIN_DEMO=false \
+            -e DATABASE_URL=sqlite:////tmp/airsense-ci.db \
+            -e AIRSENSE_RUN_PG_SECURITY_TESTS=1 \
+            --entrypoint python \
+            backend \
+            -m unittest discover \
+            -s tests \
+            -p test_security_store.py \
+            -v
+
+
+      # ==============================================
+      # 10. DISTRIBUTED AUTHENTICATION TESTS
+      # ==============================================
+
+      - name: Run distributed authentication tests
+        run: |
+          docker compose run \
+            --rm \
+            --no-deps \
+            -e AIRSENSE_CLOUD_MODE=off \
+            -e AIRSENSE_SECURITY=off \
+            -e AIRSENSE_SECURE_COOKIE=false \
+            -e DATA_MODE=demo \
+            -e AUTO_TRAIN_DEMO=false \
+            -e DATABASE_URL=sqlite:////tmp/airsense-ci.db \
+            -e AIRSENSE_RUN_PG_SECURITY_TESTS=1 \
+            --entrypoint python \
+            backend \
+            -m unittest discover \
+            -s tests \
+            -p test_cloud_security_pg.py \
+            -v
+
+
+      # ==============================================
+      # 11. SCHEDULER INTEGRATION TESTS
+      # ==============================================
+
+      - name: Run scheduler PostgreSQL integration tests
+        run: |
+          docker compose run \
+            --rm \
+            --no-deps \
+            -e AIRSENSE_CLOUD_MODE=off \
+            -e AIRSENSE_SECURITY=off \
+            -e AIRSENSE_SECURE_COOKIE=false \
+            -e DATA_MODE=demo \
+            -e AUTO_TRAIN_DEMO=false \
+            -e DATABASE_URL=sqlite:////tmp/airsense-ci.db \
+            -e AIRSENSE_RUN_PG_SCHEDULER_TESTS=1 \
+            --entrypoint python \
+            backend \
+            -m unittest discover \
+            -s tests \
+            -p test_scheduled_pg.py \
+            -v
+
+
+      # ==============================================
+      # 12. FRONTEND SECURITY AUDIT
+      # ==============================================
+
+      - name: Audit frontend dependencies
+        run: |
+          docker run --rm \
+            -v "$PWD/frontend:/source:ro" \
+            node:22-bookworm-slim \
+            sh -ec '
+              mkdir -p /tmp/frontend-audit
+
+              cp /source/package.json /tmp/frontend-audit/
+              cp /source/package-lock.json /tmp/frontend-audit/
+
+              cd /tmp/frontend-audit
+
+              npm audit \
+                --package-lock-only \
+                --include=dev \
+                --audit-level=high
+            '
+
+
+      # ==============================================
+      # 13. BUILD UNIFIED CLOUD IMAGE
+      # ==============================================
+
+      - name: Build unified AirSense cloud image
+        run: |
+          docker build \
+            --platform linux/amd64 \
+            --build-arg VCS_REF="$GITHUB_SHA" \
+            -f deploy/catalyst/Dockerfile \
+            -t airsense-release:ci \
+            deploy/catalyst
+
+
+      # ==============================================
+      # 14. VERIFY IMAGE METADATA
+      # ==============================================
+
+      - name: Verify release image metadata
+        run: |
+          ENTRYPOINT=$(docker image inspect \
+            airsense-release:ci \
+            --format '{{json .Config.Entrypoint}}')
+
+          test "$ENTRYPOINT" = \
+            '["python","-m","app.scheduler_health_runtime"]'
+
+          REVISION=$(docker image inspect \
+            airsense-release:ci \
+            --format '{{index .Config.Labels "org.opencontainers.image.revision"}}')
+
+          test "$REVISION" = "$GITHUB_SHA"
+
+          PLATFORM=$(docker image inspect \
+            airsense-release:ci \
+            --format '{{.Os}}/{{.Architecture}}')
+
+          test "$PLATFORM" = "linux/amd64"
+
+          echo "Release revision: $REVISION"
+          echo "Release platform: $PLATFORM"
+
+
+      # ==============================================
+      # 15. VALIDATE RELEASE IMAGE
+      # ==============================================
+
+      - name: Validate unified release image
+        run: |
+          docker run --rm \
+            --network none \
+            -e AIRSENSE_CLOUD_MODE=off \
+            -e AIRSENSE_SECURITY=off \
+            -e AIRSENSE_SCHEDULER_ENABLED=off \
+            -e DATA_MODE=demo \
+            -e DATABASE_URL=sqlite:////tmp/airsense-release.db \
+            --entrypoint python \
+            airsense-release:ci \
+            -m app.validate_release_image
+
+
+      # ==============================================
+      # 16. PYTHON SECURITY AUDIT
+      # ==============================================
+
+      - name: Audit installed Python packages
+        run: |
+          docker run --rm \
+            --entrypoint sh \
+            airsense-release:ci \
+            -ec '
+              python -m venv /tmp/audit
+
+              /tmp/audit/bin/python -m pip install \
+                --no-cache-dir pip-audit==2.10.1
+
+              /tmp/audit/bin/pip-audit \
+                --path /usr/local/lib/python3.12/site-packages \
+                --progress-spinner off \
+                --strict
+            '
+
+
+      # ==============================================
+      # 17. EXPORT IMAGE FOR SECURITY SCANNING
+      # ==============================================
+
+      - name: Prepare container security scan
+        run: |
+          mkdir -p "$RUNNER_TEMP/trivy-cache"
+
+          docker save \
+            -o "$RUNNER_TEMP/airsense-image.tar" \
+            airsense-release:ci
+
+
+      # ==============================================
+      # 18. REPORT OS VULNERABILITIES
+      # ==============================================
+
+      - name: Report operating system vulnerabilities
+        run: |
+          docker run --rm \
+            -v "$RUNNER_TEMP/airsense-image.tar:/scan/image.tar:ro" \
+            -v "$RUNNER_TEMP/trivy-cache:/cache" \
+            ghcr.io/aquasecurity/trivy:0.76.2 \
+            image \
+            --cache-dir /cache \
+            --input /scan/image.tar \
+            --scanners vuln \
+            --pkg-types os \
+            --severity HIGH,CRITICAL \
+            --exit-code 0 \
+            --timeout 10m
+
+
+      # ==============================================
+      # 19. ENFORCE SECURITY POLICY
+      # ==============================================
+
+      - name: Enforce operating system security policy
+        run: |
+          docker run --rm \
+            -v "$RUNNER_TEMP/airsense-image.tar:/scan/image.tar:ro" \
+            -v "$RUNNER_TEMP/trivy-cache:/cache" \
+            ghcr.io/aquasecurity/trivy:0.76.2 \
+            image \
+            --cache-dir /cache \
+            --input /scan/image.tar \
+            --scanners vuln \
+            --pkg-types os \
+            --severity HIGH,CRITICAL \
+            --ignore-unfixed \
+            --exit-code 1 \
+            --timeout 10m
+
+
+      # ==============================================
+      # 20. GENERATE RELEASE SUMMARY
+      # ==============================================
+
+      - name: Generate release validation summary
+        run: |
+          {
+            echo "## AirSense Cloud Release Validation"
+            echo ""
+            echo "- Source revision: \`$GITHUB_SHA\`"
+            echo "- Backend regression tests: Passed"
+            echo "- PostgreSQL security tests: Passed"
+            echo "- Distributed authentication: Passed"
+            echo "- Scheduler integration tests: Passed"
+            echo "- Frontend Docker build: Passed"
+            echo "- JavaScript dependency audit: Passed"
+            echo "- Python dependency audit: Passed"
+            echo "- Unified release image: Passed"
+            echo "- Container security policy: Passed"
+            echo ""
+            echo "Release candidate is ready for manual review."
+            echo "No cloud deployment was performed."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+
+      # ==============================================
+      # 21. CLEAN UP DISPOSABLE CI RESOURCES
+      # ==============================================
+
+      - name: Clean up CI containers
+        if: always()
+        run: |
+          docker compose -p airsense-ci down \
+            --volumes \
+            --remove-orphans
+
+          rm -f "$RUNNER_TEMP/airsense-image.tar"
