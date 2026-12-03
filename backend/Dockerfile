@@ -34,6 +34,19 @@ RUN python -m pip install --no-cache-dir --upgrade pip==26.3 \
     && python -m pip --version \
     && python -m pip check
 
+# Apply Debian security updates.
+RUN apt-get update \
+    && DEBIAN_FRONTEND=noninteractive apt-get install -y \
+        --only-upgrade \
+        --no-install-recommends \
+        libpam-modules \
+        libpam-modules-bin \
+        libpam-runtime \
+        libpam0g \
+        libzstd1 \
+        zlib1g \
+    && apt-get clean \
+    && rm -rf /var/lib/apt/lists/*
 # Create an unprivileged runtime user.
 
 RUN useradd \
