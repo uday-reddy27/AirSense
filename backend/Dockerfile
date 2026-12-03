@@ -29,6 +29,11 @@ RUN python -m pip install --no-cache-dir \
         -c model-constraints.txt \
     && python -m pip check
 
+# Upgrade pip to address known security vulnerabilities.
+RUN python -m pip install --no-cache-dir --upgrade pip==26.3 \
+    && python -m pip --version \
+    && python -m pip check
+
 # Create an unprivileged runtime user.
 
 RUN useradd \
