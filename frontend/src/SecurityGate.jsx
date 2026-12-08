@@ -95,8 +95,8 @@ function SecurityLayout({ children }) {
         placeItems: "center",
         padding: 24,
         background:
-          "radial-gradient(circle at top left, #dbeee7, #f4f8f6 55%, #e6eeeb)",
-        color: "#192d37"
+          "var(--canvas)",
+        color: "var(--ink)"
       }}
     >
 
@@ -149,7 +149,7 @@ function SecurityLayout({ children }) {
             <div
               style={{
                 fontSize: 10,
-                color: "#64847e",
+                color: "var(--muted)",
                 letterSpacing: 1.8
               }}
             >
@@ -259,7 +259,7 @@ function LoginScreen({ onSuccess }) {
 
       <p
         style={{
-          color: "#647c82",
+          color: "var(--muted)",
           fontSize: 14,
           marginBottom: 24
         }}
@@ -304,7 +304,7 @@ function LoginScreen({ onSuccess }) {
             style={{
               marginTop: 7,
               width: "100%",
-              border: "1px solid #dce7e3",
+              border: "1px solid var(--line)",
               borderRadius: 9,
               padding: 12
             }}

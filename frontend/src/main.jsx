@@ -1,6 +1,7 @@
 
 import React, {
   useEffect,
+  useRef,
   useState
 } from "react";
 
@@ -26,6 +27,7 @@ import {
   BrainCircuit,
   Clock3,
   Menu,
+  X,
   AlertCircle,
   CheckCircle
 } from "lucide-react";
@@ -53,6 +55,9 @@ import AnalyticsWorkspace from "./AnalyticsWorkspace";
 import { SecurityGate, SessionControls, usePublicAccess } from "./SecurityGate";
 
 import "./style.css";
+import "./workspace.css";
+import { useThemePreference, ThemeControl, LoadingCards, ObservationStatus } from "./WorkspaceUI";
+import { TRAINED_CITIES as trainedCities, canonicalCity, browserStorage, readPreference, writePreference, CITY_KEY } from "./uiPreferences";
 
 
 // ================================================
@@ -79,15 +84,6 @@ const bands = [
   ["Poor", 300, "#ec853e"],
   ["Very poor", 400, "#db6261"],
   ["Severe", 500, "#a64d76"]
-];
-
-const trainedCities = [
-  "Hyderabad",
-  "Delhi",
-  "Mumbai",
-  "Bengaluru",
-  "Chennai",
-  "Kolkata"
 ];
 
 const nav = [
@@ -190,28 +186,6 @@ function fixed(value, digits = 2) {
     ? value.toFixed(digits)
     : "—";
 }
-
-function canonicalCity(value) {
-  const parts = value.trim().split(",");
-
-  const name = parts[0].trim().toLowerCase();
-
-  const country = parts.length === 2
-    ? parts[1].trim().toLowerCase()
-    : "";
-
-  if (
-    parts.length > 2
-    || !["", "in", "india"].includes(country)
-  ) {
-    return null;
-  }
-
-  return trainedCities.find(
-    city => city.toLowerCase() === name
-  ) || null;
-}
-
 
 // ================================================
 // 3. API CLIENT
@@ -412,7 +386,7 @@ function GaugeView({
         <path
           d="M20 112 A90 90 0 0 1 200 112"
           fill="none"
-          stroke="#e5edeb"
+          stroke="var(--track)"
           strokeWidth="15"
           strokeLinecap="round"
         />
@@ -433,7 +407,7 @@ function GaugeView({
           textAnchor="middle"
           fontSize="48"
           fontWeight="750"
-          fill="#17313a"
+          fill="var(--ink)"
         >
           {nfmt(value)}
         </text>
@@ -443,7 +417,7 @@ function GaugeView({
           y="112"
           textAnchor="middle"
           fontSize="11"
-          fill="#60757a"
+          fill="var(--muted)"
         >
           {label} / 500
         </text>
@@ -707,7 +681,7 @@ function ForecastTrend({
           <AreaChart data={data}>
 
             <CartesianGrid
-              stroke="#e8eeec"
+              stroke="var(--line)"
               vertical={false}
             />
 
@@ -734,9 +708,9 @@ function ForecastTrend({
               type="linear"
               dataKey="predicted"
               name="Predicted AQI proxy"
-              stroke="#087f72"
+              stroke="var(--chart-line)"
               strokeWidth={2.5}
-              fill="#dceee8"
+              fill="var(--chart-fill)"
               dot={{ r: 3 }}
             />
 
@@ -749,6 +723,14 @@ function ForecastTrend({
         </Empty>
       )}
 
+      {data.length > 0 && <details className="chart-data">
+        <summary>View forecast values as a table</summary>
+        <div className="table-wrap" role="region" aria-label="Forecast values" tabIndex={0}>
+          <table><thead><tr><th scope="col">Target time</th><th scope="col">Predicted AQI proxy</th></tr></thead>
+            <tbody>{data.map((point, index) => <tr key={`${point.time}-${index}`}><td>{stamp(point.time)}</td><td>{nfmt(point.predicted)}</td></tr>)}</tbody>
+          </table>
+        </div>
+      </details>}
       <p className="small-note">
         Stored predictions at their target times,
         not measured historical AQI. Lines connect
@@ -766,13 +748,15 @@ function ForecastTrend({
 // ================================================
 
 function Overview({ mode, navigate }) {
-  const initialCity = mode === "live"
-    ? "Hyderabad,IN"
-    : "Hyderabad";
+  const [initialCity] = useState(() => {
+    const saved = readPreference(browserStorage(), CITY_KEY, trainedCities, "Hyderabad");
+    return mode === "live" ? `${saved},IN` : saved;
+  });
+  const activeRequest = useRef(null);
 
   const [city, setCity] = useState(initialCity);
   const [activeCity, setActiveCity] =
-    useState("Hyderabad");
+    useState(canonicalCity(initialCity) || "Hyderabad");
 
   const [observation, setObservation] =
     useState(null);
@@ -784,7 +768,7 @@ function Overview({ mode, navigate }) {
     useState([]);
 
   const [busy, setBusy] =
-    useState(false);
+    useState(true);
 
   const [errors, setErrors] =
     useState([]);
@@ -794,7 +778,10 @@ function Overview({ mode, navigate }) {
 
 
   async function refresh(value = city) {
-    if (!value.trim()) return;
+    if (!value.trim() || activeRequest.current) return;
+    const controller = new AbortController();
+    activeRequest.current = controller;
+    const signal = controller.signal;
 
     setBusy(true);
     setErrors([]);
@@ -803,6 +790,7 @@ function Overview({ mode, navigate }) {
     setRecords([]);
 
     const canonical = canonicalCity(value);
+    if (canonical) writePreference(browserStorage(), CITY_KEY, canonical, trainedCities);
 
     const location =
       canonical && mode === "live"
@@ -821,7 +809,7 @@ function Overview({ mode, navigate }) {
       const jobs = [
         api(
           "/observations?city="
-          + encodeURIComponent(location)
+          + encodeURIComponent(location), { signal }
         )
       ];
 
@@ -830,13 +818,14 @@ function Overview({ mode, navigate }) {
           api(
             "/temporal/run?city="
             + encodeURIComponent(canonical),
-            { method: "POST" }
+            { method: "POST", signal }
           )
         );
       }
 
       const results =
         await Promise.allSettled(jobs);
+      if (signal.aborted) return;
 
       if (results[0].status === "fulfilled") {
         setObservation(results[0].value);
@@ -860,10 +849,10 @@ function Overview({ mode, navigate }) {
         try {
           const history = await api(
             "/temporal/history?city="
-            + encodeURIComponent(canonical)
+            + encodeURIComponent(canonical), { signal }
           );
 
-          setRecords(history.items || []);
+          if (!signal.aborted) setRecords(history.items || []);
 
         } catch (error) {
           messages.push(
@@ -876,14 +865,22 @@ function Overview({ mode, navigate }) {
       messages.push(error.message);
 
     } finally {
-      setErrors(messages);
-      setBusy(false);
+      if (activeRequest.current === controller) {
+        activeRequest.current = null;
+        if (!signal.aborted) {
+          setErrors(messages);
+          setBusy(false);
+        }
+      }
     }
   }
 
-
   useEffect(() => {
     refresh(initialCity);
+    return () => {
+      activeRequest.current?.abort();
+      activeRequest.current = null;
+    };
   }, []);
 
 
@@ -907,7 +904,9 @@ function Overview({ mode, navigate }) {
             setCity(event.target.value)
           }
           list="overview-cities"
-          placeholder="City, country code"
+          placeholder="Search a city, e.g. Hyderabad,IN"
+          maxLength={100}
+          autoComplete="off"
           aria-label="Search city"
           required
         />
@@ -925,10 +924,20 @@ function Overview({ mode, navigate }) {
           ))}
         </datalist>
 
-        <button disabled={busy} aria-label="Search">
-          <Search size={19} />
+        <button disabled={busy} aria-label="Search city">
+          <Search size={19} aria-hidden="true" /> <span>Search</span>
         </button>
       </form>
+      <div className="quick-cities" role="group" aria-label="Supported forecast cities">
+        <span>Forecast cities</span>
+        {trainedCities.map(name => <button type="button" key={name} className="city-chip"
+          aria-pressed={activeCity === name} disabled={busy}
+          onClick={() => {
+            const next = mode === "live" ? `${name},IN` : name;
+            setCity(next);
+            refresh(next);
+          }}>{name}</button>)}
+      </div>
 
 
       <Notice>
@@ -982,19 +991,19 @@ function Overview({ mode, navigate }) {
           )}
         </div>
 
-        <RefreshButton
-          busy={busy}
-          onClick={() => refresh(city)}
-        />
+        <div className="location-actions">
+          <ObservationStatus observation={observation} />
+          <RefreshButton busy={busy} onClick={() => {
+            const selected = canonicalCity(activeCity);
+            const value = selected && mode === "live" ? `${selected},IN` : activeCity;
+            setCity(value);
+            refresh(value);
+          }} />
+        </div>
       </div>
 
       {busy && !observation && !forecast ? (
-        <div className="panel">
-          <Empty>
-            Collecting environmental conditions
-            and latest available forecast…
-          </Empty>
-        </div>
+        <LoadingCards label="Collecting environmental conditions and latest forecast…" />
       ) : (
         <>
           <div className="hero-grid">
@@ -1216,22 +1225,15 @@ function TemporalPage({ mode }) {
 
       </Panel>
 
+      {busy && <LoadingCards label="Loading the latest forecast…" count={2} />}
       {result && (
         <>
 
-          <div
-            className="notice"
-            style={{
-              marginTop: 18,
-              background: "#edf6f2",
-              borderColor: "#d9ebe4",
-              color: "#34665f"
-            }}
-          >
+          <div className="notice notice-success" style={{ marginTop: 18 }}>
             <CheckCircle size={19} />
 
             <div>
-              {result.reused
+              {publicAccess ? "Saved forecast retrieved." : result.reused
                 ? "Existing hourly forecast reused."
                 : "Advanced forecast saved to PostgreSQL."}
 
@@ -1558,6 +1560,8 @@ function ManualPage() {
               />
 
             </>
+          ) : busy ? (
+            <LoadingCards label="Running the experimental prediction…" count={1} />
           ) : (
             <Empty>
               Submit the form to generate
@@ -1686,7 +1690,7 @@ function HistoryPage() {
           </select>
         </label>
 
-        <div className="table-wrap">
+        <div className="table-wrap" role="region" aria-label="Advanced forecast history" tabIndex={0}>
           <table>
 
             <thead>
@@ -1770,7 +1774,7 @@ function HistoryPage() {
           sub="Previous experimental records · all cities"
         >
 
-          <div className="table-wrap">
+          <div className="table-wrap" role="region" aria-label="Manual prediction history" tabIndex={0}>
 
             <table>
 
@@ -2022,7 +2026,7 @@ function InsightsPage() {
 
               <CartesianGrid
                 horizontal={false}
-                stroke="#e8eeec"
+                stroke="var(--line)"
               />
 
               <XAxis
@@ -2194,8 +2198,8 @@ function InsightsPage() {
                 type="linear"
                 dataKey="mae"
                 name="Validation MAE"
-                stroke="#087f72"
-                fill="#dceee8"
+                stroke="var(--chart-line)"
+                fill="var(--chart-fill)"
                 strokeWidth={2}
               />
 
@@ -2251,7 +2255,7 @@ function InsightsPage() {
 
           </ResponsiveContainer>
 
-          <div className="table-wrap">
+          <div className="table-wrap" role="region" aria-label="Model evaluation results" tabIndex={0}>
 
             <table>
 
@@ -2308,13 +2312,24 @@ function InsightsPage() {
 // 14. MAIN APPLICATION
 // ================================================
 
-function App() {
+function WorkspaceNav({ tab, navigate }) {
+  return <nav aria-label="Workspace navigation">
+    {nav.map(([name, Icon]) => <button type="button" key={name} onClick={() => navigate(name)}
+      className={tab === name ? "nav active" : "nav"} aria-current={tab === name ? "page" : undefined}>
+      <Icon size={19} aria-hidden="true" />{name}
+    </button>)}
+  </nav>;
+}
+
+function App({ theme }) {
   const publicAccess = usePublicAccess();
   const [tab, setTab] =
     useState("Overview");
 
-  const [menu, setMenu] =
-    useState(false);
+  const [menu, setMenu] = useState(false);
+  const menuButton = useRef(null);
+  const heading = useRef(null);
+  const focusNext = useRef(false);
 
   const [mode, setMode] =
     useState("");
@@ -2349,28 +2364,30 @@ function App() {
   }, []);
 
 
+  useEffect(() => {
+    if (focusNext.current) {
+      heading.current?.focus({ preventScroll: true });
+      focusNext.current = false;
+    }
+  }, [tab]);
+
   function navigate(page) {
+    focusNext.current = page !== tab;
     setTab(page);
     setMenu(false);
 
     window.scrollTo(0, 0);
 
-    document.querySelector(
-      "main"
-    )?.scrollTo(0, 0);
+    if (page === tab) heading.current?.focus({ preventScroll: true });
   }
 
 
   return (
     <div className="shell">
-
+      <a className="skip-link" href="#workspace-content">Skip to main content</a>
       {/* SIDEBAR */}
 
-      <aside
-        className={
-          menu ? "sidebar opened" : "sidebar"
-        }
-      >
+      <aside className="sidebar">
 
         <div className="brand">
 
@@ -2389,32 +2406,7 @@ function App() {
           WORKSPACE
         </div>
 
-        <nav>
-
-          {nav.map(([name, Icon]) => (
-            <button
-              key={name}
-              onClick={() => navigate(name)}
-              className={
-                tab === name
-                  ? "nav active"
-                  : "nav"
-              }
-              aria-current={
-                tab === name
-                  ? "page"
-                  : undefined
-              }
-            >
-
-              <Icon size={19} />
-
-              {name}
-
-            </button>
-          ))}
-
-        </nav>
+        <WorkspaceNav tab={tab} navigate={navigate} />
 
 
         <div className="side-bottom">
@@ -2458,30 +2450,41 @@ function App() {
 
       {/* MAIN WORKSPACE */}
 
-      <main>
+      <main id="workspace-content" tabIndex={-1}>
 
-        <header className="top">
+        <header className="workspace-header" onKeyDown={event => {
+          if (event.key === "Escape" && menu) {
+            setMenu(false);
+            menuButton.current?.focus();
+          }
+        }}>
+        <div className="top">
 
           <div className="flex items-center gap-3">
 
             <button
               className="mobile-menu"
-              aria-label="Toggle navigation"
+              ref={menuButton}
+              type="button"
+              aria-label={menu ? "Close navigation" : "Open navigation"}
               aria-expanded={menu}
-              onClick={() => setMenu(!menu)}
+              aria-controls="mobile-navigation"
+              onClick={() => setMenu(value => !value)}
             >
-              <Menu />
+              {menu ? <X aria-hidden="true" /> : <Menu aria-hidden="true" />}
             </button>
 
             <div className="breadcrumb">
-              Workspace <span>/</span> {tab}
+              <span className="breadcrumb-home">Workspace / </span>{tab}
             </div>
 
           </div>
 
+          <div className="top-actions">
+          <ThemeControl theme={theme} />
           <span className="status">
 
-            <span className="dot" />
+            <span className={`dot ${mode === "live" ? "dot-live" : "dot-idle"}`} />
 
             {mode === "live"
               ? "Live data mode"
@@ -2490,9 +2493,13 @@ function App() {
                 : "Connecting"}
 
           </span>
-
+          </div>
+        </div>
+        <div className="mobile-navigation" id="mobile-navigation" hidden={!menu}>
+          <WorkspaceNav tab={tab} navigate={navigate} />
+          <div className="mobile-session"><SessionControls /></div>
+        </div>
         </header>
-
 
         <div className="content">
 
@@ -2505,9 +2512,13 @@ function App() {
                 ENVIRONMENTAL INTELLIGENCE
               </div>
 
-              <h1>{headings[tab][0]}</h1>
+              <h1 ref={heading} tabIndex={-1}>{headings[tab][0]}</h1>
 
               <p>{headings[tab][1]}</p>
+              <div className="compact-mode" aria-live="polite">
+                {mode === "live" ? "Live data mode" : mode === "demo" ? "Simulation mode" : "Connecting to API"}
+                {publicAccess ? " · Public access · No login required" : ""}
+              </div>
 
             </div>
 
@@ -2516,7 +2527,7 @@ function App() {
 
           <ErrorMessage message={error} />
 
-          {!mode ? (
+          {!mode && connecting ? <LoadingCards label="Connecting to AirSense…" /> : !mode ? (
             <Panel title="AirSense connection">
 
               <Empty>
@@ -2597,12 +2608,11 @@ function App() {
 // 15. RENDER THE APPLICATION
 // ================================================
 
-createRoot(
-  document.getElementById("root")
-).render(
-  <SecurityGate>
-    <App />
-  </SecurityGate>
-);
+function Root() {
+  const theme = useThemePreference();
+  return <SecurityGate><App theme={theme} /></SecurityGate>;
+}
+
+createRoot(document.getElementById("root")).render(<Root />);
 
 // AIRSENSE_PHASE10_INSTALLED
