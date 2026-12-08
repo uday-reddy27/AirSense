@@ -399,6 +399,9 @@ def main():
             db.engine
         )
 
+        from .provider_cache import provider_cache
+        provider_cache().health()
+
         load_temporal_model()
 
         model_version()

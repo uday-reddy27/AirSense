@@ -79,7 +79,7 @@ def run(base, origin=None, cloud=False):
     check('/api/monitoring/logs?limit=1', 200)
     check('/api/monitoring/alerts?limit=1', 200)
     check('/api/analytics/versions', 200)
-    for path in ['/api/history', '/api/ops/worker', '/api/ops/scheduler', '/docs', '/openapi.json', '/monitoring', '/api/temporal/forecast']:
+    for path in ['/api/history', '/api/ops/worker', '/api/ops/provider-cache', '/api/ops/scheduler', '/docs', '/openapi.json', '/monitoring', '/api/temporal/forecast']:
         check(path, 401)
     check('/api/monitor', 401, method='POST')
     prediction = {'city': 'Delhi', 'measurements': {'pm25': 45, 'pm10': 85, 'no2': 20, 'so2': 5, 'co': 300, 'o3': 35, 'temperature': 25, 'humidity': 60, 'wind_speed': 3, 'pressure': 1010}}

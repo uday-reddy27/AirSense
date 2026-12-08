@@ -315,7 +315,12 @@ def verify_table_ownership(connection):
 
 def verify_table_permissions(connection):
 
-    for table_name, expected in TABLE_PERMISSIONS.items():
+    permissions = dict(TABLE_PERMISSIONS)
+    if os.getenv("AIRSENSE_PROVIDER_CACHE", "memory").strip().lower() == "postgres":
+        permissions.update({"provider_cache": {"SELECT", "INSERT", "UPDATE"},
+                            "provider_budget": {"SELECT", "UPDATE"}})
+
+    for table_name, expected in permissions.items():
 
         qualified_name = f"public.{table_name}"
 

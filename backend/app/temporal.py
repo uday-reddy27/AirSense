@@ -12,10 +12,10 @@ import pandas as pd
 from fastapi import APIRouter, HTTPException, Query
 
 from .model import FEATURES, CITIES, category
+from .provider_cache import runtime_fetch as fetch
 
 from .historical import (
     WEATHER,
-    fetch,
     pollution_frame,
     proxy
 )

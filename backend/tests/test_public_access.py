@@ -24,7 +24,7 @@ class PublicPolicyTests(unittest.TestCase):
             app.add_api_route(path, lambda: {'ok': True}, methods=['GET'])
         for path in PUBLIC_POST_PATHS:
             app.add_api_route(path, lambda: {'ok': True}, methods=['POST'])
-        for path in ['/api/history', '/api/ops/worker', '/api/ops/scheduler', '/api/ops/scheduler/view', '/monitoring', '/api/temporal/forecast', '/api/new-route']:
+        for path in ['/api/history', '/api/ops/worker', '/api/ops/provider-cache', '/api/ops/scheduler', '/api/ops/scheduler/view', '/monitoring', '/api/temporal/forecast', '/api/new-route']:
             app.add_api_route(path, lambda: {'ok': True}, methods=['GET'])
         app.add_api_route('/api/monitor', lambda: {'ok': True}, methods=['POST'])
         self.security = install_security(app, enabled=True, password=PASSWORD, origins=[ORIGIN], store=self.store)
@@ -38,7 +38,7 @@ class PublicPolicyTests(unittest.TestCase):
         self.assertEqual(self.client.get('/api/auth/status').json(), {'enabled': True, 'authenticated': False, 'public_access': True})
 
     def test_private_routes_fail_closed(self):
-        for path in ['/api/history', '/api/ops/worker', '/api/ops/scheduler', '/api/ops/scheduler/view', '/monitoring', '/docs', '/openapi.json', '/api/temporal/forecast', '/api/new-route']:
+        for path in ['/api/history', '/api/ops/worker', '/api/ops/provider-cache', '/api/ops/scheduler', '/api/ops/scheduler/view', '/monitoring', '/docs', '/openapi.json', '/api/temporal/forecast', '/api/new-route']:
             with self.subTest(path=path):
                 self.assertEqual(self.client.get(path).status_code, 401)
         self.assertEqual(self.client.post('/api/monitor', headers={'Origin': ORIGIN}).status_code, 401)

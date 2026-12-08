@@ -64,6 +64,7 @@ from .operations import (
 )
 
 from .security import install_security
+from .provider_cache import provider_cache
 
 
 # ==================================================
@@ -72,6 +73,9 @@ from .security import install_security
 
 @asynccontextmanager
 async def lifespan(app):
+
+    # Validate provider settings at startup.
+    await run_in_threadpool(provider_cache().health)
 
     # Initialize all database tables.
 
@@ -268,6 +272,12 @@ def health():
 # 6. ORIGINAL MODEL INFORMATION
 # ==================================================
 
+@app.get("/api/ops/provider-cache")
+def provider_cache_metrics():
+    # Existing authentication middleware protects this non-public route.
+    return provider_cache().stats()
+
+
 @app.get("/api/model")
 def model_info():
 
@@ -307,6 +317,9 @@ async def monitor(
     observation = await get_observation(
         city.strip()
     )
+
+    if observation.get("cache_status") == "stale-cache":
+        raise HTTPException(503, "Cannot persist a prediction from stale provider data")
 
     record = await run_in_threadpool(
 

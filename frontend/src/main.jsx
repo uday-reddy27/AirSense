@@ -957,6 +957,14 @@ function Overview({ mode, navigate }) {
         />
       ))}
 
+      {observation?.cache_status === "stale-cache" && (
+        <Notice>
+          Provider temporarily unavailable. Showing previously retrieved readings
+          (cached {Math.ceil(observation.cache_age_seconds / 60)} minutes ago).
+          These are not newly collected measurements.
+        </Notice>
+      )}
+
       <div className="location-bar">
         <div>
           <MapPin size={17} />
@@ -968,6 +976,8 @@ function Overview({ mode, navigate }) {
           {observation && (
             <span>
               Observed {stamp(observation.observed_at)}
+              {observation.cache_status === "fresh-cache" && " · Cached"}
+              {observation.cache_status === "stale-cache" && " · Stale"}
             </span>
           )}
         </div>
