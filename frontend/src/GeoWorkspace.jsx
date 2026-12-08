@@ -1,11 +1,13 @@
 
 import React, {
   useEffect,
+  useRef,
   useState
 } from "react";
 
 import {
   MapContainer,
+  useMap,
   TileLayer,
   CircleMarker,
   Popup,
@@ -34,47 +36,12 @@ import {
 
 import "leaflet/dist/leaflet.css";
 import "./geo.css";
+import { CITIES, LAYERS, BANDS, UNKNOWN_COLOR, POLLUTANT_COLOR, MAP_REFRESH_MS, HISTORY_LIMIT, isAqiLayer, layerValue, forecastState, eligibleValue, colorFor, proportionalRadius, comparisonRows, timelineRecords, nearestCity } from "./geoIntelligence.js";
 
 
 // ================================================
 // 1. CONFIGURATION
 // ================================================
-
-const CITIES = [
-  {
-    name: "Hyderabad",
-    position: [17.3850, 78.4867]
-  },
-  {
-    name: "Delhi",
-    position: [28.6139, 77.2090]
-  },
-  {
-    name: "Mumbai",
-    position: [19.0760, 72.8777]
-  },
-  {
-    name: "Bengaluru",
-    position: [12.9716, 77.5946]
-  },
-  {
-    name: "Chennai",
-    position: [13.0827, 80.2707]
-  },
-  {
-    name: "Kolkata",
-    position: [22.5726, 88.3639]
-  }
-];
-
-const BANDS = [
-  ["Good", 0, 50, "#32ad7e"],
-  ["Satisfactory", 51, 100, "#8bb64b"],
-  ["Moderate", 101, 200, "#e2ad37"],
-  ["Poor", 201, 300, "#ec853e"],
-  ["Very poor", 301, 400, "#db6261"],
-  ["Severe", 401, 500, "#a64d76"]
-];
 
 const REFRESH_INTERVAL = 60000;
 
@@ -90,17 +57,6 @@ const TILE_ATTRIBUTION =
 // ================================================
 // 2. UTILITY FUNCTIONS
 // ================================================
-
-function colorFor(value) {
-  if (!Number.isFinite(value)) {
-    return "#94a3b8";
-  }
-
-  return (
-    BANDS.find(band => value <= band[2])?.[3]
-    || "#a64d76"
-  );
-}
 
 function formatDate(value) {
   if (!value) return "—";
@@ -129,42 +85,6 @@ function ageHours(value) {
 
   return (Date.now() - timestamp) / 3600000;
 }
-
-function forecastState(row) {
-  if (row.error) {
-    return "unavailable";
-  }
-
-  const forecast = row.forecast;
-
-  if (!forecast) {
-    return "missing";
-  }
-
-  const age = ageHours(forecast.observed_at);
-
-  const target = new Date(
-    forecast.target_at
-  ).getTime();
-
-  if (
-    !Number.isFinite(forecast.predicted_aqi)
-    || forecast.predicted_aqi < 0
-    || forecast.predicted_aqi > 500
-    || !Number.isFinite(target)
-    || !Number.isFinite(age)
-    || age < 0
-  ) {
-    return "unavailable";
-  }
-
-  if (age > 6 || target <= Date.now()) {
-    return "stale";
-  }
-
-  return "fresh";
-}
-
 
 // ================================================
 // 3. BACKEND COMMUNICATION
@@ -206,9 +126,11 @@ async function loadMapData(signal) {
           signal
         );
 
+        if (!Array.isArray(data?.items)) throw new Error("Invalid forecast history response");
+        if (data.items[0] && data.items[0].city !== city.name) throw new Error("Mismatched city record");
         return {
           ...city,
-          forecast: data.items?.[0] || null,
+          forecast: data.items[0] || null,
           error: ""
         };
 
@@ -254,7 +176,7 @@ async function loadMonitoringData(signal) {
 // 6. AUTOMATIC REFRESH HOOK
 // ================================================
 
-function usePolling(loader) {
+function usePolling(loader, interval = REFRESH_INTERVAL) {
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(true);
   const [error, setError] = useState("");
@@ -270,6 +192,11 @@ function usePolling(loader) {
     async function refresh() {
       if (!active) return;
 
+      if (document.hidden && interval === MAP_REFRESH_MS) {
+        setBusy(false);
+        timer = setTimeout(refresh, interval);
+        return;
+      }
       setBusy(true);
 
       try {
@@ -294,7 +221,7 @@ function usePolling(loader) {
 
           timer = setTimeout(
             refresh,
-            REFRESH_INTERVAL
+            interval
           );
         }
       }
@@ -308,7 +235,7 @@ function usePolling(loader) {
       clearTimeout(timer);
     };
 
-  }, [loader, revision]);
+  }, [loader, revision, interval]);
 
   return {
     data,
@@ -329,7 +256,8 @@ function usePolling(loader) {
 function RefreshBar({
   busy,
   updated,
-  refresh
+  refresh,
+  interval = REFRESH_INTERVAL
 }) {
   return (
     <div className="geo-toolbar">
@@ -338,7 +266,7 @@ function RefreshBar({
 
         <span>
           Last refresh: {formatDate(updated)}
-          {" · "}Auto-refresh every 60 seconds
+          {" · "}Auto-refresh every {interval / 60000} minute{interval === 60000 ? "" : "s"}
         </span>
       </div>
 
@@ -410,654 +338,189 @@ function StatusLabel({ state }) {
 // ================================================
 
 export function PollutionMap() {
-  const {
-    data,
-    busy,
-    error,
-    updated,
-    refresh
-  } = usePolling(loadMapData);
-
-  const [selectedCity, setSelectedCity] =
-    useState("Hyderabad");
-
-  const [showUnavailable, setShowUnavailable] =
-    useState(true);
-
-  const [tileError, setTileError] =
-    useState(false);
-
-  const rows = data || CITIES.map(city => ({
-    ...city,
-    forecast: null,
-    error: ""
-  }));
-
-  const fresh = rows
-    .filter(row => forecastState(row) === "fresh")
-    .sort(
-      (a, b) =>
-        b.forecast.predicted_aqi
-        - a.forecast.predicted_aqi
-    );
-
-  const alertCount = fresh.filter(
-    row => row.forecast.predicted_aqi >= 201
-  ).length;
-
-  const selected = rows.find(
-    row => row.name === selectedCity
-  );
-
+  const {data, busy, error, updated, refresh} = usePolling(loadMapData, MAP_REFRESH_MS);
+  const [selectedCity, setSelectedCity] = useState("Hyderabad");
+  const [layerKey, setLayerKey] = useState("predicted_aqi");
+  const [proportional, setProportional] = useState(true);
+  const [showUnavailable, setShowUnavailable] = useState(true);
+  const [comparison, setComparison] = useState(CITIES.map(city => city.name));
+  const [tileError, setTileError] = useState(false);
+  const [focus, setFocus] = useState({city: null, sequence: 0});
+  const [locationMessage, setLocationMessage] = useState("");
+  const [locating, setLocating] = useState(false);
+  const mounted = useRef(false);
+  const locationRequest = useRef(0);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {mounted.current = false; locationRequest.current += 1;};
+  }, []);
+  const [now, setNow] = useState(Date.now);
+  useEffect(() => {
+    const tick = () => setNow(Date.now());
+    const timer = setInterval(tick, 30000);
+    document.addEventListener("visibilitychange",tick);
+    return () => {clearInterval(timer);document.removeEventListener("visibilitychange",tick);};
+  },[]);
+  const viewNow = Math.max(now, Date.now());
+  const rows = data || CITIES.map(city => ({...city, forecast:null, error:""}));
+  const layer = LAYERS.find(item => item.key === layerKey);
+  const all = comparisonRows(rows, layerKey, CITIES.map(city => city.name), viewNow);
+  const max = isAqiLayer(layerKey) ? 500 : Math.max(0, ...all.map(row => row.value ?? 0));
+  const freshCount = rows.filter(row => forecastState(row, viewNow) === "fresh").length;
+  const available = all.filter(row => row.value !== null);
+  const compared = comparisonRows(rows, layerKey, comparison, viewNow);
+  const chartData = compared.filter(row => row.value !== null);
+  const selected = rows.find(row => row.name === selectedCity);
+  const selectedState = forecastState(selected, viewNow);
   const selectedForecast = selected?.forecast;
-
-  const selectedState = selected
-    ? forecastState(selected)
-    : "missing";
-
-  const chartData = fresh.map(row => ({
-    city: row.name,
-    current: row.forecast.current_aqi,
-    predicted: row.forecast.predicted_aqi
-  }));
-
-  const visibleRows = rows.filter(
-    row =>
-      showUnavailable
-      || forecastState(row) === "fresh"
-  );
-
+  const selectedValue = eligibleValue(selected, layerKey, viewNow);
+  function selectCity(city, move = false) {
+    setSelectedCity(city);
+    if (move) setFocus(old => ({city, sequence:old.sequence+1}));
+  }
+  function resetMap() {setFocus(old => ({city:null, sequence:old.sequence+1}));}
+  function locate() {
+    if (!navigator.geolocation || !window.isSecureContext) {
+      setLocationMessage("Location is unavailable. Use a supported city selector (HTTPS or localhost is required)."); return;
+    }
+    setLocating(true); setLocationMessage("Requesting approximate location…");
+    const request = ++locationRequest.current;
+    const isCurrent = () => mounted.current && locationRequest.current === request;
+    const failed = () => {
+      if (!isCurrent()) return;
+      setLocating(false); setLocationMessage("Location permission denied or unavailable. Select a city manually.");
+    };
+    try {
+      navigator.geolocation.getCurrentPosition(position => {
+        if (!isCurrent()) return;
+        setLocating(false);
+        const match = nearestCity(position.coords.latitude, position.coords.longitude);
+        if (!match) {setLocationMessage("Location could not be matched. Select a city manually."); return;}
+        selectCity(match.name, true);
+        setLocationMessage(`Nearest supported city: ${match.name} (about ${Math.round(match.distanceKm)} km away). This is not a local air-quality reading.`);
+      }, failed, {enableHighAccuracy:false, timeout:10000, maximumAge:0});
+    } catch {failed();}
+  }
+  function cancelLocation() {locationRequest.current += 1; setLocating(false); setLocationMessage("Location selection cancelled.");}
   return (
-    <div className="geo-workspace">
-
-      <GeoNotice>
-        <strong>Geographical forecast intelligence.</strong>
-
-        {" "}Map values represent saved 24-hour
-        AQI proxy forecasts, not official CPCB
-        station observations. Marker positions
-        represent approximate city centers.
-      </GeoNotice>
-
-      <GeoError message={error} />
-
-      {rows.some(row => row.error) && (
-        <GeoNotice>
-          Some city records could not be retrieved.
-          Those cities are marked unavailable.
-        </GeoNotice>
-      )}
-
-      <RefreshBar
-        busy={busy}
-        updated={updated}
-        refresh={refresh}
-      />
-
+    <div className="geo-workspace geo-v24">
+      <GeoNotice><strong>City-level environmental intelligence.</strong> All layers use saved model records, not live station readings. Pollutants are stored inputs, not future pollutant predictions. Locations are approximate city centers, and no values are interpolated between cities.</GeoNotice>
+      <GeoError message={error ? `${error}. Previously loaded records may be outdated.` : ""}/>
+      {rows.some(row => row.error) && <GeoNotice>Some city requests failed. Missing or stale values are not ranked as current conditions.</GeoNotice>}
+      <RefreshBar busy={busy} updated={updated} refresh={refresh} interval={MAP_REFRESH_MS}/>
       <div className="metric-grid">
-
-        <MetricCard
-          label="Supported cities"
-          value={CITIES.length}
-          description="Trained city locations"
-        />
-
-        <MetricCard
-          label="Fresh forecasts"
-          value={`${fresh.length}/6`}
-          description="Inputs no older than six hours"
-        />
-
-        <MetricCard
-          label="Forecast alerts"
-          value={alertCount}
-          description="Fresh predictions at least 201"
-        />
-
-        <MetricCard
-          label="Highest fresh forecast"
-          value={
-            fresh.length
-              ? fresh[0].forecast.predicted_aqi
-              : "—"
-          }
-          description={
-            fresh.length
-              ? fresh[0].name
-              : "No fresh records"
-          }
-        />
-
+        <MetricCard label="Supported cities" value={CITIES.length} description="Trained locations"/>
+        <MetricCard label="Recent forecasts" value={`${freshCount}/6`} description="Input age ≤6 hours, target in future"/>
+        <MetricCard label="Layer coverage" value={`${available.length}/6`} description="Usable values in selected layer"/>
+        <MetricCard label="Highest layer value" value={available.length ? formatNumber(available[0].value) : "—"} description={available.length ? `${available[0].city} · ${layer.unit}` : "No usable values"}/>
       </div>
-
-
-      {/* INTERACTIVE MAP */}
-
       <section className="panel">
-
-        <div className="panel-head">
-          <div>
-            <h2>India pollution forecast map</h2>
-            <p>
-              Select a city marker to explore its
-              latest saved forecast.
-            </p>
-          </div>
-
-          <MapPin size={24} />
+        <div className="panel-head"><div><h2>India pollution map</h2><p>Explore saved city-level measurements and AQI proxy forecasts.</p></div><MapPin size={24}/></div>
+        <div className="geo-controls-v24">
+          <label className="field">Map layer<select className="geo-select" value={layerKey} onChange={e => setLayerKey(e.target.value)}>{LAYERS.map(item => <option key={item.key} value={item.key}>{item.label}</option>)}</select></label>
+          <label className="field">Marker size<select className="geo-select" value={proportional ? "relative" : "fixed"} onChange={e => setProportional(e.target.value === "relative")}><option value="relative">Proportional intensity</option><option value="fixed">Uniform size</option></select></label>
+          <label className="field">Explore city<select className="geo-select" value={selectedCity} onChange={e => selectCity(e.target.value, true)}>{CITIES.map(city => <option key={city.name}>{city.name}</option>)}</select></label>
         </div>
-
         <div className="geo-toolbar">
-          <label className="geo-checkbox">
-            <input
-              type="checkbox"
-              checked={showUnavailable}
-              onChange={event =>
-                setShowUnavailable(
-                  event.target.checked
-                )
-              }
-            />
-
-            Show stale and unavailable cities
-          </label>
-
-          <span className="geo-muted">
-            Latest saved record per city
-          </span>
+          <label className="geo-checkbox"><input type="checkbox" checked={showUnavailable} onChange={e => setShowUnavailable(e.target.checked)}/>Show stale / missing / unavailable</label>
+          <div className="geo-actions-v24"><button className="secondary" onClick={resetMap}>Reset map</button><button className="secondary" onClick={locate} disabled={locating}><MapPin size={16}/>{locating ? "Locating…" : "Find nearest supported city"}</button>{locating && <button className="secondary" onClick={cancelLocation}>Cancel</button>}</div>
         </div>
-
-        {tileError && (
-          <GeoNotice>
-            Some map tiles failed to load.
-            Forecast values remain available below.
-          </GeoNotice>
-        )}
-
-        <MapContainer
-          center={[22.5, 80.5]}
-          zoom={5}
-          minZoom={4}
-          maxZoom={12}
-          scrollWheelZoom={false}
-          className="geo-map"
-        >
-
-          <TileLayer
-            url={TILE_URL}
-            attribution={TILE_ATTRIBUTION}
-            maxZoom={12}
-            eventHandlers={{
-              tileerror: () => setTileError(true)
-            }}
-          />
-
-          {visibleRows.map(row => {
-            const state = forecastState(row);
-
-            const forecast = row.forecast;
-
-            const color = state === "fresh"
-              ? colorFor(forecast.predicted_aqi)
-              : "#94a3b8";
-
-            return (
-              <CircleMarker
-                key={row.name}
-                center={row.position}
-                radius={
-                  selectedCity === row.name
-                    ? 19
-                    : 15
-                }
-                pathOptions={{
-                  color: "#ffffff",
-                  weight: 3,
-                  fillColor: color,
-                  fillOpacity: 0.9,
-                  dashArray:
-                    state === "fresh"
-                      ? undefined
-                      : "4 3"
-                }}
-                eventHandlers={{
-                  click: () =>
-                    setSelectedCity(row.name)
-                }}
-              >
-
-                <MapTooltip
-                  permanent
-                  direction="top"
-                  offset={[0, -12]}
-                >
-                  <strong>
-                    {row.name}
-                    {" · "}
-                    {state === "fresh"
-                      ? forecast.predicted_aqi
-                      : state}
-                  </strong>
-                </MapTooltip>
-
-                <Popup>
-                  <div className="geo-popup">
-
-                    <h3>{row.name}</h3>
-
-                    <StatusLabel state={state} />
-
-                    {forecast && (
-                      <>
-                        <p>
-                          Saved AQI proxy forecast:
-                          {" "}
-                          <strong>
-                            {forecast.predicted_aqi}
-                          </strong>
-                        </p>
-
-                        <p>
-                          Category: {forecast.category}
-                        </p>
-
-                        <p>
-                          Input time:
-                          {" "}
-                          {formatDate(
-                            forecast.observed_at
-                          )}
-                        </p>
-
-                        <p>
-                          Target time:
-                          {" "}
-                          {formatDate(
-                            forecast.target_at
-                          )}
-                        </p>
-                      </>
-                    )}
-
-                    {!forecast && (
-                      <p>
-                        No forecast is available.
-                      </p>
-                    )}
-
-                  </div>
-                </Popup>
-
-              </CircleMarker>
-            );
+        <p className="small-note">Location is optional. Coordinates are used in your browser to choose a supported city; AirSense does not send or store your coordinates. The map loads third-party basemap tiles.</p>
+        <p role="status" className="geo-muted">{locationMessage}</p>
+        {tileError && <GeoNotice>Some basemap tiles could not load. The comparison table and city details remain available.</GeoNotice>}
+        <MapContainer center={[22.5,80.5]} zoom={5} minZoom={3} maxZoom={12} scrollWheelZoom={false} className="geo-map geo-map-v24" preferCanvas={false}>
+          <MapFocus focus={focus}/>
+          <TileLayer url={TILE_URL} attribution={TILE_ATTRIBUTION} maxZoom={12} eventHandlers={{tileerror:() => setTileError(true)}}/>
+          {rows.map(row => {
+            const state = forecastState(row, viewNow);
+            const value = eligibleValue(row, layerKey, viewNow);
+            if (value === null && !showUnavailable) return null;
+            const color = value === null ? UNKNOWN_COLOR : isAqiLayer(layerKey) ? colorFor(value) : POLLUTANT_COLOR;
+            const displayState = state === "fresh" && value === null ? "unavailable" : state;
+            return <CircleMarker key={row.name} center={row.position} radius={value === null ? 9 : proportional ? proportionalRadius(value,max) : 15}
+              pathOptions={{color:selectedCity === row.name ? "#17313a" : "#ffffff", weight:selectedCity === row.name ? 4 : 2, fillColor:color, fillOpacity:.82, dashArray:value === null ? "4 3" : undefined}}
+              eventHandlers={{click:() => selectCity(row.name)}}>
+              <MapTooltip direction="top"><strong>{row.name} · {value === null ? displayState : `${formatNumber(value)} ${layer.unit}`}</strong></MapTooltip>
+              <Popup><div className="geo-popup"><h3>{row.name}</h3><StatusLabel state={displayState}/><p>{layer.label}: <strong>{value === null ? "—" : `${formatNumber(value)} ${layer.unit}`}</strong></p><p>Input time: {formatDate(row.forecast?.observed_at)}</p><p>Forecast target: {formatDate(row.forecast?.target_at)}</p><p>Saved AQI proxy: {formatNumber(row.forecast?.predicted_aqi)}</p></div></Popup>
+            </CircleMarker>;
           })}
-
         </MapContainer>
-
         <div className="geo-legend">
-          {BANDS.map(
-            ([name, min, max, color]) => (
-              <div key={name}>
-                <i style={{ background: color }} />
-                <span>
-                  {name} ({min}–{max})
-                </span>
-              </div>
-            )
-          )}
-
-          <div>
-            <i style={{ background: "#94a3b8" }} />
-            <span>Stale / unavailable</span>
-          </div>
+          {isAqiLayer(layerKey) ? BANDS.map(([name,min,end,color], i) => <div key={name}><i style={{background:color}}/>{name} ({i===0 ? `${min}–${end}` : `>${min-1}–${end}`})</div>) : <div><i style={{background:POLLUTANT_COLOR}}/>{layer.label} · {layer.unit} · no health thresholds applied</div>}
+          <div><i style={{background:UNKNOWN_COLOR}}/>No usable recent value</div>
         </div>
-
-        <p className="small-note">
-          The map shows city-level forecasts,
-          not a continuous pollution heatmap.
-          {" "}
-          <a
-            href="https://www.openstreetmap.org/fixthemap"
-            target="_blank"
-            rel="noreferrer"
-          >
-            Report a map issue
-          </a>
-        </p>
-
+        <p className="small-note">{proportional ? `Circle area increases with the selected value (reference: ${formatNumber(max)} ${layer.unit}; minimum visible size). This is a relative city-symbol view, not a pollution heatmap or affected-area estimate.` : "All usable city markers use the same size."} <a href="https://www.openstreetmap.org/fixthemap" target="_blank" rel="noreferrer">Report a map issue</a></p>
       </section>
-
-
-      {/* CITY DETAILS */}
-
-      <div className="two-grid">
-
-        <section className="panel">
-
-          <div className="panel-head">
-            <div>
-              <h2>Selected city intelligence</h2>
-              <p>Latest stored forecast details</p>
-            </div>
-          </div>
-
-          <label className="field">
-            Select city
-
-            <select
-              className="geo-select"
-              value={selectedCity}
-              onChange={event =>
-                setSelectedCity(event.target.value)
-              }
-            >
-              {CITIES.map(city => (
-                <option
-                  key={city.name}
-                  value={city.name}
-                >
-                  {city.name}
-                </option>
-              ))}
-            </select>
-          </label>
-
-          <StatusLabel state={selectedState} />
-
-          {selectedForecast ? (
-            <>
-              <div className="geo-aqi">
-
-                <strong
-                  style={{
-                    color:
-                      selectedState === "fresh"
-                        ? colorFor(
-                            selectedForecast.predicted_aqi
-                          )
-                        : "#94a3b8"
-                  }}
-                >
-                  {selectedForecast.predicted_aqi}
-                </strong>
-
-                <span>
-                  Saved predicted AQI proxy / 500
-                </span>
-
-              </div>
-
-              {[
-                [
-                  "Current AQI proxy at input time",
-                  formatNumber(
-                    selectedForecast.current_aqi
-                  )
-                ],
-                [
-                  "Predicted change",
-                  formatNumber(
-                    selectedForecast.predicted_change
-                  )
-                ],
-                [
-                  "Category",
-                  selectedForecast.category
-                ],
-                [
-                  "Algorithm",
-                  selectedForecast.algorithm
-                ],
-                [
-                  "Features",
-                  selectedForecast.feature_count
-                ],
-                [
-                  "Input time",
-                  formatDate(
-                    selectedForecast.observed_at
-                  )
-                ],
-                [
-                  "Target time",
-                  formatDate(
-                    selectedForecast.target_at
-                  )
-                ],
-                [
-                  "Model version",
-                  selectedForecast.model_version
-                    ?.slice(0, 12) || "—"
-                ]
-              ].map(([label, value]) => (
-                <div
-                  className="context-row"
-                  key={label}
-                >
-                  <span>{label}</span>
-                  <strong>{value}</strong>
-                </div>
-              ))}
-
-              {selectedState !== "fresh" && (
-                <p className="small-note">
-                  This record is not a fresh forecast.
-                  It is displayed for historical context.
-                </p>
-              )}
-
-            </>
-          ) : (
-            <div className="empty">
-              No saved forecast for this city.
-              Run the monitoring worker or generate
-              an advanced forecast first.
-            </div>
-          )}
-
-        </section>
-
-
-        {/* CITY RANKING */}
-
-        <section className="panel">
-
-          <div className="panel-head">
-            <div>
-              <h2>City pollution comparison</h2>
-              <p>Fresh forecasts · highest to lowest</p>
-            </div>
-          </div>
-
-          {fresh.length ? (
-            <div className="geo-ranking">
-
-              {fresh.map((row, index) => (
-                <button
-                  type="button"
-                  className="geo-rank-row"
-                  key={row.name}
-                  onClick={() =>
-                    setSelectedCity(row.name)
-                  }
-                >
-
-                  <div className="geo-rank-heading">
-                    <strong>
-                      {index + 1}. {row.name}
-                    </strong>
-
-                    <strong>
-                      {row.forecast.predicted_aqi}
-                    </strong>
-                  </div>
-
-                  <div className="geo-bar-track">
-                    <div
-                      className="geo-bar-fill"
-                      style={{
-                        width:
-                          `${row.forecast.predicted_aqi / 5}%`,
-                        background:
-                          colorFor(
-                            row.forecast.predicted_aqi
-                          )
-                      }}
-                    />
-                  </div>
-
-                  <small>
-                    {row.forecast.category}
-                    {" · Target: "}
-                    {formatDate(
-                      row.forecast.target_at
-                    )}
-                  </small>
-
-                </button>
-              ))}
-
-            </div>
-          ) : (
-            <div className="empty">
-              No fresh forecasts to compare.
-            </div>
-          )}
-
-          <p className="small-note">
-            City forecasts may have different
-            observation times and model versions.
-            This is a comparison of available
-            predictions, not a synchronized ranking
-            of measured air pollution.
-          </p>
-
-        </section>
-
-      </div>
-
-
-      {/* CITY COMPARISON CHART */}
-
       <section className="panel">
-
-        <div className="panel-head">
-          <div>
-            <h2>Current versus predicted AQI proxy</h2>
-
-            <p>
-              Current proxy at model input time
-              compared with its 24-hour forecast
-            </p>
-          </div>
-        </div>
-
-        {chartData.length ? (
-          <ResponsiveContainer
-            width="100%"
-            height={320}
-          >
-            <BarChart data={chartData}>
-
-              <CartesianGrid
-                strokeDasharray="3 3"
-                vertical={false}
-              />
-
-              <XAxis
-                dataKey="city"
-                tick={{ fontSize: 11 }}
-              />
-
-              <YAxis domain={[0, 500]} />
-
-              <Tooltip />
-              <Legend />
-
-              <Bar
-                dataKey="current"
-                name="Current AQI proxy"
-                fill="#94a3b8"
-                radius={[4, 4, 0, 0]}
-              />
-
-              <Bar
-                dataKey="predicted"
-                name="Predicted AQI proxy"
-                fill="#39877c"
-                radius={[4, 4, 0, 0]}
-              />
-
-            </BarChart>
-          </ResponsiveContainer>
-        ) : (
-          <div className="empty">
-            Fresh forecasts are required for
-            this comparison.
-          </div>
-        )}
-
+        <div className="panel-head"><div><h2>Compare cities</h2><p>{layer.label} · {layer.unit} · recent saved records only</p></div><Activity size={22}/></div>
+        <fieldset className="geo-compare-v24"><legend>Choose comparison cities</legend>{CITIES.map(city => <label className="geo-checkbox" key={city.name}><input type="checkbox" checked={comparison.includes(city.name)} onChange={e => setComparison(old => e.target.checked ? [...old,city.name] : old.filter(name => name !== city.name))}/>{city.name}</label>)}</fieldset>
+        <div className="geo-actions-v24"><button className="secondary" onClick={() => setComparison(CITIES.map(city => city.name))}>Select all</button><button className="secondary" onClick={() => setComparison([])}>Clear selection</button></div>
+        {chartData.length ? <div className="geo-chart-v24" aria-hidden="true"><ResponsiveContainer width="100%" height="100%"><BarChart data={chartData} margin={{top:10,right:12,left:5,bottom:10}}><CartesianGrid stroke="var(--line)" strokeDasharray="3 3"/><XAxis dataKey="city" tick={{fill:"var(--muted)",fontSize:11}} interval={0} angle={-30} textAnchor="end" height={65}/><YAxis tick={{fill:"var(--muted)",fontSize:11}} domain={isAqiLayer(layerKey)?[0,500]:[0,"auto"]}/><Tooltip formatter={(value,name) => [`${formatNumber(value)} ${layer.unit}`,name]}/>{layerKey === "predicted_aqi" && <Legend/>}{layerKey === "predicted_aqi" && <Bar dataKey="current" name="Input AQI proxy" fill="#94a3b8" radius={[4,4,0,0]} isAnimationActive={false}/>}<Bar dataKey="value" name={layer.label} fill="var(--chart-line)" radius={[4,4,0,0]} isAnimationActive={false}/></BarChart></ResponsiveContainer></div> : <div className="empty">No usable values for the selected cities.</div>}
+        <div className="table-wrap" tabIndex={0} role="region" aria-label="City comparison table"><table><thead><tr><th>City</th><th>{layer.label}</th>{layerKey === "predicted_aqi" && <th>Input AQI proxy</th>}<th>Status</th><th>Input time</th><th>Forecast target</th></tr></thead><tbody>{compared.map(row => <tr key={row.city}><td><button className="secondary" onClick={() => selectCity(row.city,true)}>{row.city}</button></td><td>{row.value === null ? "—" : `${formatNumber(row.value)} ${layer.unit}`}</td>{layerKey === "predicted_aqi" && <td>{formatNumber(row.current)}</td>}<td><StatusLabel state={row.state === "fresh" && row.value === null ? "unavailable" : row.state}/></td><td>{formatDate(row.observed_at)}</td><td>{formatDate(row.target_at)}</td></tr>)}</tbody></table></div>
+        <p className="small-note">Cities may have different input times. Rankings compare available stored values, not simultaneous station observations.</p>
       </section>
-
-
-      {/* ENVIRONMENTAL DATA */}
-
-      {selectedForecast?.measurements && (
-        <section className="panel">
-
-          <div className="panel-head">
-            <div>
-              <h2>
-                {selectedCity} environmental inputs
-              </h2>
-
-              <p>
-                Stored model inputs · {
-                  formatDate(
-                    selectedForecast.observed_at
-                  )
-                }
-              </p>
-            </div>
-          </div>
-
-          <div className="geo-measurements">
-
-            {[
-              ["pm25", "PM2.5", "µg/m³"],
-              ["pm10", "PM10", "µg/m³"],
-              ["no2", "NO₂", "µg/m³"],
-              ["so2", "SO₂", "µg/m³"],
-              ["co", "CO", "µg/m³"],
-              ["o3", "O₃", "µg/m³"],
-              ["temperature", "Temperature", "°C"],
-              ["humidity", "Humidity", "%"],
-              ["wind_speed", "Wind speed", "m/s"],
-              ["pressure", "Pressure", "hPa"]
-            ].map(([key, label, unit]) => (
-              <div
-                className="pollutant"
-                key={key}
-              >
-                <span>{label}</span>
-
-                <strong>
-                  {formatNumber(
-                    selectedForecast.measurements[key]
-                  )}
-                </strong>
-
-                <small>{unit}</small>
-              </div>
-            ))}
-
-          </div>
-
-        </section>
-      )}
-
+      <section className="panel">
+        <div className="panel-head"><div><h2>{selectedCity} · latest saved record</h2><p>Selected city details · {layer.label}</p></div><StatusLabel state={selectedState}/></div>
+        <div className="geo-aqi"><strong>{selectedValue === null ? "—" : formatNumber(selectedValue)}</strong><span>{layer.unit} · usable recent value</span></div>
+        {selectedForecast ? <><div className="geo-details-v24">{[["Saved predicted AQI proxy",formatNumber(selectedForecast.predicted_aqi)],["Saved input AQI proxy",formatNumber(selectedForecast.current_aqi)],["Category",selectedForecast.category || "—"],["Input time",formatDate(selectedForecast.observed_at)],["Target time",formatDate(selectedForecast.target_at)],["Model version",selectedForecast.model_version?.slice(0,12) || "—"],["Algorithm",selectedForecast.algorithm || "—"],["Feature count",selectedForecast.feature_count ?? "—"]].map(([label,value]) => <div key={label} className="context-row"><span>{label}</span><strong>{value}</strong></div>)}</div><p className="small-note">{selectedState !== "fresh" ? "Historical context only. This record is not a usable recent forecast." : "Stored model inputs may differ from present conditions."}</p><div className="geo-measurements">{LAYERS.filter(item=>!isAqiLayer(item.key)).map(item=><div className="pollutant" key={item.key}><span>{item.label}</span><strong>{formatNumber(layerValue(selectedForecast,item.key))}</strong><small>{item.unit} · saved input</small></div>)}</div></> : <div className="empty">No saved record is available for this city.</div>}
+      </section>
+      <TimelineExplorer city={selectedCity}/>
     </div>
   );
+}
+
+function MapFocus({focus}) {
+  const map = useMap();
+  useEffect(() => {
+    if (!focus.sequence) return;
+    const city = CITIES.find(item => item.name === focus.city);
+    if (city) map.setView(city.position,6,{animate:false});
+    else map.fitBounds(CITIES.map(item=>item.position),{padding:[25,25],animate:false,maxZoom:5});
+  }, [map,focus]);
+  useEffect(() => {
+    if (typeof ResizeObserver === "undefined") return;
+    const observer = new ResizeObserver(() => map.invalidateSize({pan:false}));
+    observer.observe(map.getContainer());
+    return () => observer.disconnect();
+  },[map]);
+  return null;
+}
+
+function TimelineExplorer({city}) {
+  const [result,setResult] = useState(null);
+  const [revision,setRevision] = useState(0);
+  const [selection,setSelection] = useState(null);
+  const [timelineLayer,setTimelineLayer] = useState("predicted_aqi");
+  useEffect(() => {
+    let active = true;
+    const controller = new AbortController();
+    setResult({city,revision,busy:true,records:[],error:""});
+    setSelection(null);
+    readApi(`/temporal/history?limit=${HISTORY_LIMIT}&city=${encodeURIComponent(city)}`,controller.signal).then(data=> {
+      if (!Array.isArray(data?.items)) throw new Error("Invalid forecast history response");
+      if (active) setResult({city,revision,busy:false,records:timelineRecords(data.items,city),error:""});
+    }).catch(err=> {
+      if (active && !controller.signal.aborted) setResult({city,revision,busy:false,records:[],error:err.message});
+    });
+    return () => {active=false;controller.abort();};
+  },[city,revision]);
+  const current = result?.city === city && result?.revision === revision ? result : null;
+  const records = current?.records || [];
+  const selected = selection && selection.city === city && selection.revision === revision ? Math.min(selection.index,records.length-1) : records.length-1;
+  const record = records[selected];
+  const layer = LAYERS.find(item=>item.key === timelineLayer);
+  return <section className="panel">
+    <div className="panel-head"><div><h2>{city} · forecast record timeline</h2><p>Up to 24 distinct stored input times, oldest to newest. Not a 24-step future forecast.</p></div><Clock3 size={22}/></div>
+    <div className="geo-toolbar"><label className="field">Timeline metric<select className="geo-select" value={timelineLayer} onChange={e=>setTimelineLayer(e.target.value)}>{LAYERS.map(item=><option key={item.key} value={item.key}>{item.label}</option>)}</select></label><button className="secondary" disabled={!current || current.busy} onClick={()=>setRevision(old=>old+1)}><RefreshCw size={16}/>Reload history</button></div>
+    <GeoError message={current?.error}/>
+    {!current || current.busy ? <div className="empty" role="status">Loading saved records…</div> : !records.length ? <div className="empty">No valid saved records found.</div> : <>
+      <label className="field geo-range-v24">Historical record {selected+1} of {records.length}<input type="range" min={0} max={records.length-1} step={1} value={selected} disabled={records.length===1} onChange={e=>setSelection({city,revision,index:Number(e.target.value)})} aria-valuetext={formatDate(record?.observed_at)}/></label>
+      <div className="geo-toolbar"><button className="secondary" disabled={selected===0} onClick={()=>setSelection({city,revision,index:selected-1})}>Previous record</button><button className="secondary" disabled={selected===records.length-1} onClick={()=>setSelection({city,revision,index:selected+1})}>Next record</button></div>
+      <div className="geo-details-v24" aria-live="polite"><div className="context-row"><span>{layer.label}</span><strong>{layerValue(record,timelineLayer) === null ? "—" : `${formatNumber(layerValue(record,timelineLayer))} ${layer.unit}`}</strong></div><div className="context-row"><span>Input time</span><strong>{formatDate(record.observed_at)}</strong></div><div className="context-row"><span>Forecast target</span><strong>{formatDate(record.target_at)}</strong></div><div className="context-row"><span>Record status</span><StatusLabel state={forecastState({forecast:record})}/></div><div className="context-row"><span>Model version</span><strong>{record.model_version?.slice(0,12) || "—"}</strong></div></div>
+      <details className="geo-history-v24"><summary>View all returned timeline records</summary><div className="table-wrap" tabIndex={0} role="region" aria-label="Historical forecast records"><table><thead><tr><th>Input time</th><th>Target time</th><th>{layer.label}</th><th>Status</th></tr></thead><tbody>{records.map((item,index)=><tr key={`${item.id}-${item.observed_at}`}><td><button className="secondary" onClick={()=>setSelection({city,revision,index})}>{formatDate(item.observed_at)}</button></td><td>{formatDate(item.target_at)}</td><td>{layerValue(item,timelineLayer) === null ? "—" : `${formatNumber(layerValue(item,timelineLayer))} ${layer.unit}`}</td><td><StatusLabel state={forecastState({forecast:item})}/></td></tr>)}</tbody></table></div></details>
+      <p className="small-note">Historical records may be expired or generated by different model versions. Missing cycles are not filled in. The latest record for each distinct input time is retained from the returned records.</p>
+    </>}
+  </section>;
 }
 
 

@@ -94,13 +94,13 @@ jobs:
       # 5. BUILD APPLICATION IMAGES
       # ============================================
 
-      - name: Test frontend UI preferences
+      - name: Test frontend UI and geospatial utilities
 
         run: |
           docker run --rm \
             -v "$GITHUB_WORKSPACE/frontend:/source:ro" \
             -w /source node:22-bookworm-slim \
-            node --test tests/uiPreferences.test.js
+            node --test tests/uiPreferences.test.js tests/geoIntelligence.test.js
 
 
       - name: Build backend and frontend images
