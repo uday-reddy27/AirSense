@@ -120,7 +120,7 @@ class WorkerHeartbeat(db.Base):
 # 3. VALIDATE A CACHED FORECAST
 # ==================================================
 
-def cache_eligible(record, now):
+def cache_eligible(record, now, *, scheduled_read=False):
 
     try:
 
@@ -206,6 +206,11 @@ def cache_eligible(record, now):
 
         return False
 
+    # Public scheduled reads may serve any still-valid input within the
+    # six-hour bound. Keep the stricter generation cache below unchanged.
+    if scheduled_read:
+        return True
+
     # Reuse a forecast for the newest completed
     # hour, or a recently created valid forecast.
 
@@ -221,7 +226,7 @@ def cache_eligible(record, now):
 # 4. READ EXISTING FORECAST CACHE
 # ==================================================
 
-def cached_forecast(city, version, now):
+def cached_forecast(city, version, now, *, scheduled_read=False):
 
     with Session(db.engine) as session:
 
@@ -251,7 +256,7 @@ def cached_forecast(city, version, now):
 
             return None
 
-        if not cache_eligible(record, now):
+        if not cache_eligible(record, now, scheduled_read=scheduled_read):
 
             return None
 

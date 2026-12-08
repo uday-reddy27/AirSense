@@ -49,7 +49,7 @@ from .temporal import (
 
 from .forecast_store import (
     save_forecast,
-    forecast_history
+    forecast_history, model_version
 )
 
 from .monitoring import (
@@ -60,7 +60,7 @@ from .analytics import router as analytics_router
 
 from .operations import (
     router as operations_router,
-    get_or_generate
+    get_or_generate, cached_forecast, utcnow
 )
 
 from .security import install_security
@@ -183,7 +183,8 @@ def infer(
     city,
     measurements,
     source,
-    as_of
+    as_of,
+    persist=True
 ):
 
     bundle = app.state.bundle
@@ -207,7 +208,7 @@ def infer(
         )
     )
 
-    return db.save({
+    record = {
 
         "city": city,
 
@@ -230,7 +231,10 @@ def infer(
         "aqi": value,
 
         "category": category(value)
-    })
+    }
+    if persist:
+        return db.save(record)
+    return {**record, "id": None, "persisted": False}
 
 
 # ==================================================
@@ -342,9 +346,9 @@ async def observations(
 
 ):
 
-    return await get_observation(
-        city.strip()
-    )
+    # Public lookups retain worldwide live observations; provider calls
+    # are bounded by the separate public-provider rate bucket.
+    return await get_observation(city.strip())
 
 
 # ==================================================
@@ -369,7 +373,8 @@ def predict(payload: ManualPrediction):
 
         "manual",
 
-        datetime.now(timezone.utc)
+        datetime.now(timezone.utc),
+        persist=not app.state.security.public_access
     )
 
 
@@ -428,6 +433,15 @@ def run_temporal(
             )
         )
 
+    if app.state.security.public_access:
+        # Visitors never start a provider-history fetch or persist forecasts.
+        # The trusted scheduled worker owns forecast generation.
+        result = cached_forecast(
+            resolve_city(city), model_version(), utcnow(), scheduled_read=True
+        )
+        if result is None:
+            raise HTTPException(404, "No fresh scheduled forecast is available. Try again after the next monitoring cycle.")
+        return result
     return get_or_generate(city)
 
 
