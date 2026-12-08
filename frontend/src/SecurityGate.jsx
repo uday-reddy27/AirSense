@@ -23,7 +23,7 @@ import {
 
 const SessionContext = createContext(null);
 
-const API = "/api";
+const API = `${import.meta.env.VITE_API_BASE || ""}/api`;
 
 
 // ==================================================
@@ -390,6 +390,7 @@ export function SecurityGate({ children }) {
 
     async function check() {
 
+      let publicMode = false;
       try {
 
         const data = await request(
@@ -401,6 +402,7 @@ export function SecurityGate({ children }) {
           }
         );
 
+        publicMode = data.public_access === true;
         if (active) {
 
           setSession(data);
@@ -417,7 +419,7 @@ export function SecurityGate({ children }) {
 
       } finally {
 
-        if (active) {
+        if (active && !publicMode) {
 
           timer = setTimeout(
             check,
@@ -446,7 +448,7 @@ export function SecurityGate({ children }) {
   // ----------------------------------------------
 
   const authenticated =
-    session?.authenticated === true;
+    session?.authenticated === true && session?.public_access !== true;
 
   useEffect(() => {
 
@@ -643,7 +645,7 @@ export function SecurityGate({ children }) {
   // Require operator authentication
   // ----------------------------------------------
 
-  if (!session.authenticated) {
+  if (!session.public_access && !session.authenticated) {
 
     return (
 
@@ -688,6 +690,10 @@ export function SecurityGate({ children }) {
 // 6. SIDEBAR SESSION AND WORKER CONTROLS
 // ==================================================
 
+export function usePublicAccess() {
+  return useContext(SessionContext)?.session?.public_access === true;
+}
+
 export function SessionControls() {
 
   const context =
@@ -710,6 +716,10 @@ export function SessionControls() {
     logoutBusy
 
   } = context;
+
+  if (session.public_access) {
+    return <div className="side-status"><ShieldCheck size={15} /> Public access · No login required</div>;
+  }
 
   const healthy =
 

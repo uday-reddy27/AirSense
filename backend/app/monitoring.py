@@ -202,6 +202,11 @@ def run_cycle(progress=None):
 # ==================================================
 
 def serialize_log(row):
+    from .security import public_access_setting
+    message = row.message
+    if public_access_setting():
+        message = {"saved": "New forecast saved", "reused": "Existing forecast reused",
+                   "error": "Forecast unavailable"}.get(row.status, "Monitoring update")
 
     return {
         "id": row.id,
@@ -209,7 +214,7 @@ def serialize_log(row):
         "started_at": db.iso(row.started_at),
         "finished_at": db.iso(row.finished_at),
         "status": row.status,
-        "message": row.message,
+        "message": message,
         "forecast_id": row.forecast_id
     }
 

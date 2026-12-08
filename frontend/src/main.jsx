@@ -50,7 +50,7 @@ import {
 
 import AnalyticsWorkspace from "./AnalyticsWorkspace";
 
-import { SecurityGate, SessionControls } from "./SecurityGate";
+import { SecurityGate, SessionControls, usePublicAccess } from "./SecurityGate";
 
 import "./style.css";
 
@@ -114,7 +114,7 @@ const headings = {
 
   "Temporal forecast": [
     "Advanced AQI forecast",
-    "Generate and save forecasts using recent environmental history."
+    "Explore 24-hour forecasts based on recent environmental history."
   ],
 
   "Pollution map": [
@@ -982,7 +982,7 @@ function Overview({ mode, navigate }) {
         <div className="panel">
           <Empty>
             Collecting environmental conditions
-            and recent hourly history…
+            and latest available forecast…
           </Empty>
         </div>
       ) : (
@@ -1096,6 +1096,7 @@ function Overview({ mode, navigate }) {
 // ================================================
 
 function TemporalPage({ mode }) {
+  const publicAccess = usePublicAccess();
   const [city, setCity] =
     useState("Hyderabad");
 
@@ -1160,7 +1161,7 @@ function TemporalPage({ mode }) {
       <ErrorMessage message={error} />
 
       <Panel
-        title="Generate temporal forecast"
+        title={publicAccess ? "Latest scheduled temporal forecast" : "Generate temporal forecast"}
         sub="Residual XGBoost · 75 engineered features"
       >
 
@@ -1191,8 +1192,8 @@ function TemporalPage({ mode }) {
             />
 
             {busy
-              ? "Collecting history and predicting…"
-              : "Generate and save 24-hour forecast"}
+              ? "Loading forecast…"
+              : publicAccess ? "Load latest 24-hour forecast" : "Generate and save 24-hour forecast"}
           </button>
 
           {mode !== "live" && (
@@ -1541,7 +1542,7 @@ function ManualPage() {
                   ],
                   [
                     "Storage",
-                    "Saved to original history"
+                    result.persisted === false ? "Not saved to prediction history" : "Saved to original history"
                   ]
                 ]}
               />
@@ -1568,6 +1569,7 @@ function ManualPage() {
 // ================================================
 
 function HistoryPage() {
+  const publicAccess = usePublicAccess();
   const [advanced, setAdvanced] =
     useState([]);
 
@@ -1598,7 +1600,7 @@ function HistoryPage() {
           "/temporal/history?limit=200"
           + suffix
         ),
-        api("/history?limit=200")
+        publicAccess ? Promise.resolve({items: []}) : api("/history?limit=200")
       ]);
 
       const messages = [];
@@ -1751,7 +1753,7 @@ function HistoryPage() {
       </Panel>
 
 
-      <div style={{ marginTop: 20 }}>
+      {!publicAccess && <div style={{ marginTop: 20 }}>
 
         <Panel
           title="Original and manual predictions"
@@ -1831,7 +1833,7 @@ function HistoryPage() {
 
         </Panel>
 
-      </div>
+      </div>}
 
     </>
   );
@@ -2297,6 +2299,7 @@ function InsightsPage() {
 // ================================================
 
 function App() {
+  const publicAccess = usePublicAccess();
   const [tab, setTab] =
     useState("Overview");
 
@@ -2426,7 +2429,7 @@ function App() {
             and predictive monitoring.
           </p>
 
-          <a
+          {!publicAccess && <a
             href={
               (import.meta.env.VITE_API_BASE || "")
               + "/docs"
@@ -2436,7 +2439,7 @@ function App() {
           >
             API documentation
             <ArrowUpRight size={13} />
-          </a>
+          </a>}
 
         </div>
 

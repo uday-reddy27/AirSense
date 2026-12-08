@@ -65,6 +65,30 @@ EXPENSIVE_PATHS = {
 }
 
 
+# Exact method/path allowlist. Unknown and future routes remain private.
+PUBLIC_READ_PATHS = frozenset({
+    "/api/cities", "/api/model", "/api/observations",
+    "/api/temporal/model", "/api/temporal/history",
+    "/api/monitoring/status", "/api/monitoring/alerts", "/api/monitoring/logs",
+    "/api/analytics/versions", "/api/analytics/summary",
+    "/api/analytics/export", "/api/analytics/explanation",
+    "/api/auth/status",
+})
+PUBLIC_POST_PATHS = frozenset({"/api/predict", "/api/temporal/run"})
+
+
+def public_request(path, method):
+    return ((method in {"GET", "HEAD", "OPTIONS"} and path in PUBLIC_READ_PATHS)
+            or (method in {"POST", "OPTIONS"} and path in PUBLIC_POST_PATHS))
+
+
+def public_access_setting():
+    value = os.getenv("AIRSENSE_PUBLIC_ACCESS", "off").strip().lower()
+    if value not in {"on", "off"}:
+        raise RuntimeError("Invalid AIRSENSE_PUBLIC_ACCESS value.")
+    return value == "on"
+
+
 # ==================================================
 # 2. SECURITY STATE
 # ==================================================
@@ -77,10 +101,12 @@ class SecurityState:
         password,
         origins,
         secure_cookie=False,
-        store=None
+        store=None,
+        public_access=False
     ):
 
         self.enabled = enabled
+        self.public_access = public_access
 
         self.origins = set(origins)
 
@@ -414,13 +440,15 @@ class SecurityMiddleware:
         )
 
 
+        anonymous = security.public_access and public_request(path, method)
+
         try:
             # ------------------------------------------
             # General API rate limit
             # ------------------------------------------
 
             if not (security.store is not None and path == "/api/health" and method in {"GET", "HEAD"}) and not await asyncio.to_thread(
-                security.allow, client, "general", 240
+                security.allow, client, "public-general" if anonymous else "general", 240
             ):
 
                 await reject(
@@ -474,7 +502,7 @@ class SecurityMiddleware:
                 COOKIE_NAME
             )
 
-            if path not in PUBLIC_PATHS:
+            if path not in PUBLIC_PATHS and not anonymous:
 
                 if not await asyncio.to_thread(security.authenticated, token):
 
@@ -510,7 +538,21 @@ class SecurityMiddleware:
             # Expensive operations protection
             # ------------------------------------------
 
-            if path.rstrip("/") in EXPENSIVE_PATHS:
+            # Separate public budgets from operator traffic. Cloud budgets
+            # are deployment-wide, not based on spoofable forwarded headers.
+            if anonymous and method != "OPTIONS":
+                bucket, limit = {
+                    "/api/observations": ("public-provider", 12),
+                    "/api/predict": ("public-inference", 30),
+                    "/api/temporal/run": ("public-forecast-read", 60),
+                    "/api/analytics/summary": ("public-analytics", 20),
+                    "/api/analytics/export": ("public-analytics", 20),
+                }.get(path, (None, 0))
+                if bucket and not await asyncio.to_thread(security.allow, client, bucket, limit):
+                    await reject(429, "Public request limit reached. Try again shortly.", {"Retry-After": "60"})
+                    return
+
+            if not anonymous and path.rstrip("/") in EXPENSIVE_PATHS:
 
                 if not await asyncio.to_thread(security.allow, client, "expensive", 12):
 
@@ -705,7 +747,8 @@ def authentication_router(security):
 
             "enabled": security.enabled,
 
-            "authenticated": authenticated
+            "authenticated": authenticated,
+            "public_access": security.public_access
         }
 
 
@@ -919,6 +962,10 @@ def install_security(
                 raise RuntimeError("Cloud database configuration must be enabled before import.")
             store = CappedPostgreSQLSecurityStore(db.engine)
 
+    public_access = public_access_setting()
+    if public_access and not enabled:
+        raise RuntimeError("Public access requires application security to remain enabled.")
+
     security = SecurityState(
 
         enabled=enabled,
@@ -928,6 +975,7 @@ def install_security(
         origins=origins,
 
         store=store,
+        public_access=public_access,
 
         secure_cookie=(
 

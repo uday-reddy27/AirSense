@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - airsense-v2
       - phase13-cloud-deployment
 
   pull_request:
