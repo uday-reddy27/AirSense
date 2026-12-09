@@ -73,6 +73,8 @@ PUBLIC_READ_PATHS = frozenset({
     "/api/analytics/versions", "/api/analytics/summary",
     "/api/analytics/export", "/api/analytics/explanation",
     "/api/auth/status",
+    "/api/nationwide/estimate", "/api/nationwide/search",
+    "/api/cpcb/cities", "/api/cpcb/latest", "/api/cpcb/history",
 })
 PUBLIC_POST_PATHS = frozenset({"/api/predict", "/api/temporal/run"})
 
@@ -543,6 +545,10 @@ class SecurityMiddleware:
             if anonymous and method != "OPTIONS":
                 bucket, limit = {
                     "/api/observations": ("public-provider", 12),
+                    "/api/nationwide/estimate": ("public-nationwide", 12),
+                    "/api/nationwide/search": ("public-nationwide", 12),
+                    "/api/cpcb/latest": ("public-cpcb", 30),
+                    "/api/cpcb/history": ("public-cpcb", 30),
                     "/api/predict": ("public-inference", 30),
                     "/api/temporal/run": ("public-forecast-read", 60),
                     "/api/analytics/summary": ("public-analytics", 20),

@@ -51,6 +51,8 @@ import {
 } from "./GeoWorkspace";
 
 import AnalyticsWorkspace from "./AnalyticsWorkspace";
+import CpcbWorkspace from "./CpcbWorkspace";
+import NationwideWorkspace from "./NationwideWorkspace";
 
 import { SecurityGate, SessionControls, usePublicAccess } from "./SecurityGate";
 
@@ -88,6 +90,8 @@ const bands = [
 
 const nav = [
   ["Overview", LayoutDashboard],
+  ["CPCB stations", Database],
+  ["Nationwide AQI", MapIcon],
   ["Predict AQI", FlaskConical],
   ["Temporal forecast", Activity],
   ["Pollution map", MapIcon],
@@ -98,6 +102,8 @@ const nav = [
 ];
 
 const headings = {
+  "Nationwide AQI": ["Nationwide AQI intelligence", "Explore model-based Indian-scale air quality estimates for any location."],
+  "CPCB stations": ["Official ground-station data", "Explore CPCB-origin pollutant records, timestamps and source quality."],
   "Overview": [
     "Air quality overview",
     "Live environmental intelligence and advanced 24-hour forecasting."
@@ -2552,6 +2558,9 @@ function App({ theme }) {
                   navigate={navigate}
                 />
               )}
+
+              {tab === "CPCB stations" && <CpcbWorkspace />}
+              {tab === "Nationwide AQI" && <NationwideWorkspace />}
 
               {tab === "Predict AQI" && (
                 <ManualPage />
