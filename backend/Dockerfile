@@ -34,9 +34,12 @@ RUN python -m pip install --no-cache-dir --upgrade pip==26.3 \
     && python -m pip --version \
     && python -m pip check
 
-# Apply Debian security updates.
-RUN apt-get update \
-    && DEBIAN_FRONTEND=noninteractive apt-get install -y \
+# Apply Debian security updates, including packages inherited from the
+# base image. Preserve the existing PAM, zstd and zlib security upgrades.
+# CVE-2026-53613 (util-linux) and CVE-2026-136270 (glibc).
+RUN set -eu; \
+    apt-get update; \
+    DEBIAN_FRONTEND=noninteractive apt-get install -y \
         --only-upgrade \
         --no-install-recommends \
         libpam-modules \
@@ -45,8 +48,36 @@ RUN apt-get update \
         libpam0g \
         libzstd1 \
         zlib1g \
-    && apt-get clean \
-    && rm -rf /var/lib/apt/lists/*
+        bsdutils \
+        libblkid1 \
+        libmount1 \
+        libsmartcols1 \
+        libuuid1 \
+        mount \
+        util-linux \
+        util-linux-extra \
+        libc-bin \
+        libc6; \
+    for pkg in bsdutils libblkid1 libmount1 libsmartcols1 libuuid1 mount util-linux util-linux-extra; do \
+        version="$(dpkg-query -W -f='${Version}' "$pkg")"; \
+        test "$(dpkg-query -W -f='${db:Status-Status}' "$pkg")" = installed; \
+        echo "$pkg: $version"; \
+        case "$pkg" in \
+            bsdutils) minimum='1:2.38.1-5+deb12u4' ;; \
+            *) minimum='2.38.1-5+deb12u4' ;; \
+        esac; \
+        dpkg --compare-versions "$version" ge "$minimum" || { echo "ERROR: $pkg $version is below required $minimum" >&2; exit 1; }; \
+    done; \
+    for pkg in libc-bin libc6; do \
+        version="$(dpkg-query -W -f='${Version}' "$pkg")"; \
+        test "$(dpkg-query -W -f='${db:Status-Status}' "$pkg")" = installed; \
+        echo "$pkg: $version"; \
+        minimum='2.36-9+deb12u15'; \
+        dpkg --compare-versions "$version" ge "$minimum" || { echo "ERROR: $pkg $version is below required $minimum" >&2; exit 1; }; \
+    done; \
+    apt-get clean; \
+    rm -rf /var/lib/apt/lists/*
+
 # Create an unprivileged runtime user.
 
 RUN useradd \
