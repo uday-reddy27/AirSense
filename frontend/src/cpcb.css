@@ -1,0 +1,13 @@
+.cpcb-workspace { display:grid; gap:20px; min-width:0; }
+.cpcb-panel { display:grid; gap:12px; min-width:0; padding:clamp(14px,2vw,24px); }
+.cpcb-panel h2,.cpcb-panel p { margin:0; }
+.cpcb-panel p,.cpcb-panel [role=status] { font-size:13px; line-height:1.6; overflow-wrap:anywhere; }
+.cpcb-panel a { color:var(--accent); text-decoration:underline; }
+.cpcb-controls { display:flex; flex-wrap:wrap; gap:12px; align-items:end; }
+.cpcb-panel label { display:grid; gap:6px; font-size:13px; color:var(--muted); min-width:0; }
+.cpcb-panel select { max-width:100%; min-height:44px; padding:8px; background:var(--subtle); color:var(--ink); border:1px solid var(--line); border-radius:8px; }
+.cpcb-table { overflow:auto; max-width:100%; }
+.cpcb-table table { width:100%; border-collapse:collapse; font-size:13px; }
+.cpcb-table th,.cpcb-table td { padding:10px; text-align:left; border-bottom:1px solid var(--line); white-space:nowrap; }
+.cpcb-panel button { justify-self:start; }
+.cpcb-panel .geo-map { height:360px; min-height:300px; }
