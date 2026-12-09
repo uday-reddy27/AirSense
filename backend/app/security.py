@@ -74,6 +74,8 @@ PUBLIC_READ_PATHS = frozenset({
     "/api/analytics/export", "/api/analytics/explanation",
     "/api/auth/status",
     "/api/nationwide/estimate", "/api/nationwide/search",
+    "/api/openaq/status", "/api/openaq/nearby", "/api/openaq/station",
+    "/api/openaq/history", "/api/openaq/aqi",
     "/api/cpcb/cities", "/api/cpcb/latest", "/api/cpcb/history",
 })
 PUBLIC_POST_PATHS = frozenset({"/api/predict", "/api/temporal/run"})
@@ -547,6 +549,10 @@ class SecurityMiddleware:
                     "/api/observations": ("public-provider", 12),
                     "/api/nationwide/estimate": ("public-nationwide", 12),
                     "/api/nationwide/search": ("public-nationwide", 12),
+                    "/api/openaq/nearby": ("public-openaq", 8),
+                    "/api/openaq/station": ("public-openaq", 8),
+                    "/api/openaq/history": ("public-openaq", 8),
+                    "/api/openaq/aqi": ("public-openaq", 8),
                     "/api/cpcb/latest": ("public-cpcb", 30),
                     "/api/cpcb/history": ("public-cpcb", 30),
                     "/api/predict": ("public-inference", 30),

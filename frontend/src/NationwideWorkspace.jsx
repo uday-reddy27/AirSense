@@ -2,6 +2,7 @@ import React, {useEffect,useRef,useState} from 'react';
 import {MapContainer,TileLayer,Popup,useMapEvents,useMap,CircleMarker} from 'react-leaflet';
 import 'leaflet/dist/leaflet.css';
 import './nationwide.css';
+import OpenAQStations from './OpenAQStations';
 const LABELS={pm2_5:'PM2.5',pm10:'PM10',carbon_monoxide:'CO',nitrogen_dioxide:'NO₂',sulphur_dioxide:'SO₂',ozone:'O₃'};
 const date=t=>t?new Intl.DateTimeFormat('en-IN',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Kolkata'}).format(new Date(t))+' IST':'—';
 const display=r=>r?.aqi!=null?String(r.aqi):r?.range?`${r.range[0]}–${r.range[1]}`:'Unavailable';
@@ -56,6 +57,7 @@ export default function NationwideWorkspace(){
   <div className="nationwide-table"><table><thead><tr><th>Pollutant</th><th>Current model value (µg/m³)</th><th>Rolling average (µg/m³)</th><th>Samples</th><th>Sub-index</th></tr></thead><tbody>{Object.entries(LABELS).map(([k,n])=>{const p=current.pollutants.find(x=>x.pollutant===k);return <tr key={k}><th scope="row">{n}</th><td>{fmt(data.current_concentrations[k])}</td><td>{p?fmt(p.concentration):'—'}</td><td>{p?`${p.samples}/${p.hours}`:'—'}</td><td>{p?p.lower===p.upper?p.lower:`${p.lower}–${p.upper}`:'—'}</td></tr>;})}</tbody></table></div>
   <p>NH₃ and Pb are not supplied by this model. CO is converted to mg/m³ internally. Ozone above the 8-hour breakpoint and open-ended severe bands are shown as ranges, not fabricated exact scores.</p></section>
   <section className="panel nationwide-panel"><h2>Model-based forecast</h2><p>CAMS forecasts transformed using the same rolling concentration windows, not trained AirSense predictions. Future values may change.</p><div className="nationwide-table"><table><thead><tr><th>Horizon</th><th>Valid time</th><th>Estimated AQI</th><th>Category</th></tr></thead><tbody>{data.forecasts.map(f=><tr key={f.horizon_hours}><th scope="row">+{f.horizon_hours}h</th><td>{date(f.time)}</td><td>{display(f)}</td><td>{f.category||'Unavailable'}</td></tr>)}</tbody></table></div></section></>}
+  <OpenAQStations latitude={lat} longitude={lon}/>
   <section className="panel nationwide-panel"><h2>Data sources and methodology</h2><p>Air quality data: <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noreferrer">Open-Meteo</a> and <a href="https://atmosphere.copernicus.eu/" target="_blank" rel="noreferrer">Copernicus CAMS</a>. Place names: Open-Meteo / GeoNames. Indian breakpoint reference: <a href="https://ies.gov.in/arthapedia/concept/national-air-quality-index" target="_blank" rel="noreferrer">Government of India</a>. For published official AQI, consult <a href="https://airquality.cpcb.gov.in/" target="_blank" rel="noreferrer">CPCB</a>. Free provider API is for non-commercial use, subject to limits.</p></section>
  </div>;
 }
