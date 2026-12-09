@@ -1,0 +1,81 @@
+/* AirSense observatory: shared visual system, applied across every existing workspace.
+   Data/status colours remain semantic. No new fonts, external design assets or dependencies. */
+:root { --canvas:#f4f5f2; --surface:#fff; --subtle:#f3f5f2; --ink:#23322b; --muted:#53645a; --line:#d8ded8; --track:#e1e6df; --accent:#365e45; --focus:#365e45; --primary:#365e45; --primary-hover:#274834; --on-primary:#fff; --chart-line:#416d51; --chart-fill:#dce8dc; --shadow:none; --side-width:248px; font-family:system-ui,-apple-system,'Segoe UI',sans-serif; }
+:root[data-theme="dark"] { --canvas:#151b19; --surface:#202825; --subtle:#272f2a; --ink:#e9eee9; --muted:#afbeb3; --line:#3c4940; --track:#33423a; --accent:#a6c9aa; --focus:#a6c9aa; --primary:#a6c9aa; --primary-hover:#c2dec5; --on-primary:#182a1e; --chart-line:#a6c9aa; --chart-fill:#304b37; --shadow:none; }
+.shell { font-size:14px; }
+.sidebar { width:var(--side-width); padding:24px 16px 16px; background:var(--surface); color:var(--ink); border-right:1px solid var(--line); }
+.sidebar .brand { margin:0 6px 26px; font-size:23px; color:var(--ink); letter-spacing:-.8px; font-weight:700; gap:10px; }
+.brand span { color:var(--muted); font-size:11px; letter-spacing:0; font-weight:500; }
+.brand-icon { width:37px; height:37px; border-radius:6px; background:var(--primary); color:var(--on-primary); }
+.nav-group { margin:0 0 17px; min-width:0; }
+.nav-group-label { margin:0 10px 5px; font-size:11px; color:var(--muted); font-weight:650; }
+.sidebar .nav,.mobile-navigation .nav { color:var(--muted); border-radius:5px; min-height:40px; padding:8px 10px; gap:9px; margin:1px 0; font-size:13px; line-height:1.35; font-weight:500; border-left:3px solid transparent; }
+.nav svg { flex-shrink:0; }
+.sidebar .nav:hover,.mobile-navigation .nav:hover { color:var(--ink); background:var(--subtle); }
+.sidebar .nav.active,.mobile-navigation .nav.active { color:var(--accent); background:var(--subtle); border-left-color:var(--accent); font-weight:650; }
+.sidebar .side-bottom,.mobile-session { border-color:var(--line); padding:12px 8px 0; }
+.side-bottom p,.side-status,.side-bottom a { color:var(--muted); }
+.sidebar :focus-visible,.mobile-navigation :focus-visible { outline-color:var(--focus); }
+main { margin-left:var(--side-width); width:calc(100% - var(--side-width)); }
+.workspace-header { position:sticky; top:0; z-index:5; }
+.top { min-height:60px; height:60px; }
+.top .status,.theme-control { border-radius:5px; background:var(--surface); color:var(--muted); }
+.theme-control { min-height:40px; }
+.content { max-width:1420px; padding:26px clamp(16px,3vw,40px); }
+.page-heading { border-bottom:1px solid var(--line); margin-bottom:22px; padding-bottom:18px; }
+.page-heading h1 { font-size:clamp(25px,3vw,34px); font-weight:650; letter-spacing:-.8px; margin:0 0 5px; }
+.page-heading p { font-size:14px; margin:0; max-width:78ch; }
+.panel,.pollutant { border-radius:7px; box-shadow:none; }
+.panel { padding:clamp(15px,2vw,23px); }
+.panel h2,.section-heading h2 { font-size:16px; font-weight:650; letter-spacing:-.2px; }
+.panel h3 { font-weight:600; }
+.panel-head p { font-size:12px; }
+.hero-grid,.metric-grid,.two-grid,.pollutants { gap:12px; }
+.metric strong,.pollutant strong,.weather-main strong { font-weight:650; font-variant-numeric:tabular-nums; letter-spacing:-.6px; }
+.metric strong { font-size:30px; }
+.weather-grid>div,.analytics-inner-card,.analytics-report-heading,.geo-city-card,.geo-rank-row,.geo-aqi { border-radius:5px; box-shadow:none; }
+.context-icon { border-radius:5px; }
+.primary,.secondary,.city-chip,.theme-control,.search,.search button,.field input,.geo-select,.cpcb-panel select,.nationwide-controls input,.nationwide-panel button,.openaq-panel select,.analytics-filter-grid input,.analytics-filter-grid select { border-radius:5px; }
+.secondary,.city-chip { background:var(--surface); color:var(--ink); border-color:var(--line); }
+.notice,.error { border-radius:5px; }
+.category,.pill,.geo-status { border-radius:4px; }
+.table-wrap,.cpcb-table,.nationwide-table { border:1px solid var(--line); border-radius:5px; }
+.table-wrap table,.cpcb-table table,.nationwide-table table { font-size:13px; font-variant-numeric:tabular-nums; }
+th,td { padding:11px 12px; }
+th { font-weight:600; }
+tbody tr:hover { background:var(--subtle); }
+.geo-map,.nationwide-map,.openaq-map,.satellite-map { border-radius:5px; border:1px solid var(--line); z-index:0; }
+.nationwide-map { height:clamp(280px,43vh,440px); }
+.nationwide-panel,.cpcb-panel { gap:10px; }
+.nationwide-workspace,.cpcb-workspace,.geo-workspace,.analytics-workspace { gap:16px; }
+footer { border-top:1px solid var(--line); margin-top:26px; padding-top:16px; font-size:12px; }
+footer a,.satellite-method a { color:var(--accent); text-decoration:underline; }
+.source-note { display:flex; flex-wrap:wrap; align-items:baseline; justify-content:space-between; gap:8px; padding:0 0 10px; border-bottom:1px solid var(--line); }
+.source-note span { color:var(--muted); font-size:12px; }
+.satellite-workspace { display:grid; gap:16px; min-width:0; }
+.satellite-query { display:grid; grid-template-columns:minmax(0,1.45fr) minmax(240px,1fr); gap:24px; }
+.satellite-map-block,.satellite-form,.satellite-results { min-width:0; }
+.satellite-map { height:330px; margin:12px 0 8px; }
+.satellite-form { display:grid; align-content:start; gap:12px; }
+.satellite-form label { display:grid; gap:5px; font-size:13px; color:var(--muted); min-width:0; }
+.satellite-form input,.satellite-form select { width:100%; min-width:0; padding:10px; min-height:42px; border:1px solid var(--line); background:var(--surface); color:var(--ink); border-radius:5px; }
+.satellite-coords { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:12px; }
+.satellite-result-head { display:flex; flex-wrap:wrap; gap:15px; justify-content:space-between; align-items:start; }
+.satellite-value { font-size:30px; font-weight:650; font-variant-numeric:tabular-nums; }
+.satellite-value small { font-size:13px; color:var(--muted); }
+.satellite-meta { display:grid; gap:5px; font-size:12px; color:var(--muted); overflow-wrap:anywhere; }
+.satellite-chart { margin:16px 0; min-width:0; }
+.satellite-results .table-wrap { margin-bottom:12px; }
+@media(max-width:900px){ main{margin:0;width:100%}.mobile-navigation:not([hidden]){background:var(--surface);border-top:1px solid var(--line);max-height:65vh;overflow:auto}.mobile-navigation nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,210px),1fr));gap:12px}.satellite-query{grid-template-columns:1fr}.top{height:auto;min-height:60px}.content{padding:20px 16px} }
+@media(max-width:600px){.page-heading{padding-bottom:14px}.satellite-map{height:270px}.mobile-navigation .nav{min-height:44px}.top-actions{flex-shrink:0}.breadcrumb{overflow-wrap:anywhere}.source-note{display:block}.source-note span{display:block;margin-top:4px}.panel{padding:15px}.satellite-value{font-size:25px}}
+@media print{.sidebar,.workspace-header{display:none!important}main{margin:0;width:100%}.content{padding:0}.panel{break-inside:avoid}}
+.nationwide-location-grid { display:grid; grid-template-columns:minmax(240px,1fr) minmax(0,1.5fr); gap:24px; align-items:start; }
+.nationwide-location-controls,.nationwide-location-map { display:grid; gap:12px; min-width:0; }
+.nationwide-location-controls .nationwide-controls { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:10px; }
+.nationwide-location-controls .nationwide-controls:first-child { grid-template-columns:minmax(0,1fr) auto; }
+.nationwide-location-controls .nationwide-controls:last-of-type button { grid-column:1/-1; }
+.nationwide-location-controls .nationwide-controls label { min-width:0; }
+.nationwide-location-controls .nationwide-controls input { width:100%; min-width:0; }
+.nationwide-location-controls > button { justify-self:start; }
+@media(max-width:1050px){.nationwide-location-grid{grid-template-columns:minmax(0,1fr);gap:16px}}
+@media(max-width:380px){.nationwide-location-controls .nationwide-controls:first-child{grid-template-columns:1fr}}

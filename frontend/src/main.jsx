@@ -53,11 +53,13 @@ import {
 import AnalyticsWorkspace from "./AnalyticsWorkspace";
 import CpcbWorkspace from "./CpcbWorkspace";
 import NationwideWorkspace from "./NationwideWorkspace";
+import SatelliteWorkspace from "./SatelliteWorkspace";
 
 import { SecurityGate, SessionControls, usePublicAccess } from "./SecurityGate";
 
 import "./style.css";
 import "./workspace.css";
+import "./observatory.css";
 import { useThemePreference, ThemeControl, LoadingCards, ObservationStatus } from "./WorkspaceUI";
 import { TRAINED_CITIES as trainedCities, canonicalCity, browserStorage, readPreference, writePreference, CITY_KEY } from "./uiPreferences";
 
@@ -89,48 +91,42 @@ const bands = [
 ];
 
 const nav = [
-  ["Overview", LayoutDashboard],
-  ["CPCB stations", Database],
-  ["Nationwide AQI", MapIcon],
-  ["Predict AQI", FlaskConical],
-  ["Temporal forecast", Activity],
-  ["Pollution map", MapIcon],
-  ["Monitoring & alerts", BellRing],
-  ["Advanced analytics", Activity],
-  ["History", History],
-  ["Model insights", BrainCircuit]
+  { group: "Explore", pages: [["Nationwide AQI", MapIcon, "Air quality"], ["CPCB stations", Database, "CPCB observations"], ["Satellite", Activity, "Satellite observations"]] },
+  { group: "Forecast laboratory", pages: [["Overview", LayoutDashboard, "Six-city overview"], ["Temporal forecast", Activity, "24-hour forecast"], ["Pollution map", MapIcon, "Saved forecast map"], ["Predict AQI", FlaskConical, "Manual prediction"]] },
+  { group: "Operations & research", pages: [["Monitoring & alerts", BellRing, "Monitoring & alerts"], ["Advanced analytics", Activity, "Analytics"], ["History", History, "History"], ["Model insights", BrainCircuit, "Model evaluation"]] }
 ];
 
 const headings = {
-  "Nationwide AQI": ["Nationwide AQI intelligence", "Explore model-based Indian-scale air quality estimates for any location."],
+  "Satellite": ["Satellite observations", "Explore quality-filtered atmospheric columns from Copernicus Sentinel-5P."],
+  "Nationwide AQI": ["Air quality across India", "Explore CAMS model estimates and nearby ground-station observations."],
   "CPCB stations": ["Official ground-station data", "Explore CPCB-origin pollutant records, timestamps and source quality."],
   "Overview": [
-    "Air quality overview",
-    "Live environmental intelligence and advanced 24-hour forecasting."
+    "Six-city forecast overview",
+    "Experimental OpenWeather-derived AQI proxy and the existing XGBoost model."
   ],
 
   "Predict AQI": [
-    "Manual AQI prediction",
+    "Manual model prediction",
     "Explore environmental scenarios using the original ten-input model."
   ],
 
   "Temporal forecast": [
-    "Advanced AQI forecast",
+    "Experimental 24-hour forecast",
     "Explore 24-hour forecasts based on recent environmental history."
   ],
 
   "Pollution map": [
-    "Geographical air quality intelligence",
+    "Saved forecast map",
     "Explore saved AQI proxy forecasts across six Indian cities."
   ],
 
   "Monitoring & alerts": [
-    "Automatic monitoring & alerts",
+    "Monitoring & alerts",
     "Review hourly monitoring attempts and air quality forecast alerts."
   ],
 
   "Advanced analytics": [
-    "Advanced air quality analytics",
+    "Forecast analytics",
     "Historical trends, model evaluation and downloadable reports."
   ],
 
@@ -140,7 +136,7 @@ const headings = {
   ],
 
   "Model insights": [
-    "Model performance",
+    "Model evaluation",
     "Explore advanced machine learning evaluation and feature importance."
   ]
 };
@@ -2319,18 +2315,18 @@ function InsightsPage() {
 // ================================================
 
 function WorkspaceNav({ tab, navigate }) {
-  return <nav aria-label="Workspace navigation">
-    {nav.map(([name, Icon]) => <button type="button" key={name} onClick={() => navigate(name)}
+  return <nav aria-label="Workspace navigation" className="observatory-nav">
+    {nav.map(({group,pages}) => <div className="nav-group" key={group}><div className="nav-group-label">{group}</div>{pages.map(([name, Icon, label]) => <button type="button" key={name} onClick={() => navigate(name)}
       className={tab === name ? "nav active" : "nav"} aria-current={tab === name ? "page" : undefined}>
-      <Icon size={19} aria-hidden="true" />{name}
-    </button>)}
+      <Icon size={17} aria-hidden="true" /><span>{label}</span>
+    </button>)}</div>)}
   </nav>;
 }
 
 function App({ theme }) {
   const publicAccess = usePublicAccess();
   const [tab, setTab] =
-    useState("Overview");
+    useState("Nationwide AQI");
 
   const [menu, setMenu] = useState(false);
   const menuButton = useRef(null);
@@ -2403,14 +2399,11 @@ function App({ theme }) {
 
           <div>
             AirSense
-            <span>AIR INTELLIGENCE</span>
+            <span>Air quality observatory</span>
           </div>
 
         </div>
 
-        <div className="nav-caption">
-          WORKSPACE
-        </div>
 
         <WorkspaceNav tab={tab} navigate={navigate} />
 
@@ -2421,7 +2414,7 @@ function App({ theme }) {
 
           <div className="side-status">
 
-            <span className="dot" />
+            <span className={`dot ${mode === "live" ? "dot-live" : "dot-idle"}`} />
 
             {mode === "live"
               ? "Live data mode"
@@ -2432,9 +2425,7 @@ function App({ theme }) {
           </div>
 
           <p>
-            Environmental analytics
-            <br />
-            and predictive monitoring.
+            India · Environmental monitoring
           </p>
 
           {!publicAccess && <a
@@ -2481,7 +2472,7 @@ function App({ theme }) {
             </button>
 
             <div className="breadcrumb">
-              <span className="breadcrumb-home">Workspace / </span>{tab}
+              <span className="breadcrumb-home">AirSense / </span>{tab}
             </div>
 
           </div>
@@ -2513,10 +2504,6 @@ function App({ theme }) {
 
             <div>
 
-              <div className="eyebrow">
-                <Activity size={14} />
-                ENVIRONMENTAL INTELLIGENCE
-              </div>
 
               <h1 ref={heading} tabIndex={-1}>{headings[tab][0]}</h1>
 
@@ -2561,6 +2548,7 @@ function App({ theme }) {
 
               {tab === "CPCB stations" && <CpcbWorkspace />}
               {tab === "Nationwide AQI" && <NationwideWorkspace />}
+              {tab === "Satellite" && <SatelliteWorkspace />}
 
               {tab === "Predict AQI" && (
                 <ManualPage />
@@ -2596,10 +2584,10 @@ function App({ theme }) {
 
           <footer>
 
-            AirSense · AI-powered environmental monitoring
+            AirSense · Environmental monitoring
 
             <span>
-              FastAPI / React / Residual XGBoost
+              <a href="https://github.com/uday-reddy27/AirSense" target="_blank" rel="noreferrer">Project source</a>
             </span>
 
           </footer>
