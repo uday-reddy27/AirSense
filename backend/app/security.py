@@ -73,7 +73,7 @@ PUBLIC_READ_PATHS = frozenset({
     "/api/analytics/versions", "/api/analytics/summary",
     "/api/analytics/export", "/api/analytics/explanation",
     "/api/auth/status",
-    "/api/nationwide/estimate", "/api/nationwide/search",
+    "/api/nationwide/estimate", "/api/nationwide/search", "/api/nationwide/status",
     "/api/satellite/status", "/api/satellite/daily",
     "/api/openaq/status", "/api/openaq/nearby", "/api/openaq/station",
     "/api/openaq/history", "/api/openaq/aqi",
@@ -548,6 +548,9 @@ class SecurityMiddleware:
             if anonymous and method != "OPTIONS":
                 bucket, limit = {
                     "/api/observations": ("public-provider", 12),
+                    "/api/nationwide/status": ("public-environment-status", 20),
+                    "/api/openaq/status": ("public-environment-status", 20),
+                    "/api/satellite/status": ("public-environment-status", 20),
                     "/api/nationwide/estimate": ("public-nationwide", 12),
                     "/api/nationwide/search": ("public-nationwide", 12),
                     "/api/satellite/daily": ("public-satellite", 4),

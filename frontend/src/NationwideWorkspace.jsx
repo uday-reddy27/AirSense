@@ -23,9 +23,14 @@ export default function NationwideWorkspace(){
  const [query,setQuery]=useState(''); const [places,setPlaces]=useState([]); const [searched,setSearched]=useState(false);
  const [lat,setLat]=useState('17.385'); const [lon,setLon]=useState('78.4867'); const [label,setLabel]=useState('Hyderabad');
  const [point,setPoint]=useState([17.385,78.4867]); const [data,setData]=useState(null); const [err,setErr]=useState(''); const [searchErr,setSearchErr]=useState(''); const [loc,setLoc]=useState('');
+ const [service,setService]=useState(null); const [serviceBusy,setServiceBusy]=useState(false);
  const [busy,setBusy]=useState(false); const [searchBusy,setSearchBusy]=useState(false);
- const req=useRef(null), georeq=useRef(null), mounted=useRef(true);
- useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;req.current?.abort();georeq.current?.abort();};},[]);
+ const req=useRef(null), georeq=useRef(null), serviceReq=useRef(null), mounted=useRef(true);
+ useEffect(()=>{mounted.current=true;return()=>{mounted.current=false;req.current?.abort();georeq.current?.abort();serviceReq.current?.abort();};},[]);
+ async function checkService(){serviceReq.current?.abort();const ac=new AbortController();serviceReq.current=ac;setServiceBusy(true);
+  try{const d=await api('/status',ac.signal);if(!ac.signal.aborted)setService(d.configured?`Service storage ready · ${d.storage==='shared-postgresql'?'shared cloud cache':'local cache'}. Provider availability is checked when you calculate.`:'Service storage unavailable. Try again later.');}
+  catch(e){if(!ac.signal.aborted)setService(e.message);}finally{if(!ac.signal.aborted)setServiceBusy(false);}
+ }
  function pick(a,b,name='Selected coordinates'){
   if(!valid(a,b)){setLoc('Choose coordinates within the supported India-region rectangle.');return;}
   req.current?.abort();setBusy(false);setData(null);setErr('');setLat(String(Number(a).toFixed(5)));setLon(String(Number(b).toFixed(5)));setLabel(name);setPoint([Number(a),Number(b)]);setLoc('Location selected. Select Calculate AQI to send approximate coordinates to AirSense and its model provider.');
@@ -44,6 +49,7 @@ export default function NationwideWorkspace(){
  const current=data?.current;
  return <div className="nationwide-workspace">
   <section className="panel nationwide-panel nationwide-location"><h2>Choose a location</h2><p>CAMS model estimates · approximately 45 km resolution. Not official CPCB AQI or street-level readings.</p>
+   <button type="button" className="secondary" disabled={serviceBusy} onClick={checkService}>{serviceBusy?'Checking…':'Check service availability'}</button>{service&&<p role="status">{service}</p>}
    <div className="nationwide-location-grid"><div className="nationwide-location-controls"><form className="nationwide-controls" onSubmit={search}><label>Search an Indian place<input value={query} onChange={e=>setQuery(e.target.value)} minLength={2} maxLength={80} required placeholder="Town, city or village"/></label><button type="submit" disabled={searchBusy}>{searchBusy?'Searching…':'Search'}</button></form>
    {searchErr&&<p role="alert">{searchErr}</p>}{searched&&!places.length&&<p>No indexed matches. Use map or coordinates.</p>}
    {places.length>0&&<div className="nationwide-places">{places.map((p,i)=><button type="button" className="secondary" key={`${p.latitude}-${p.longitude}-${i}`} onClick={()=>pick(p.latitude,p.longitude,`${p.name}, ${p.state}`)}>{p.name}{p.state?` — ${p.state}`:''}</button>)}</div>}

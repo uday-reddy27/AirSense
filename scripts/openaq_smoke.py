@@ -14,7 +14,7 @@ def main():
             def get(path,params=None):
                 r=client.get(base+'/api/openaq/'+path,params=params);print(f'{path}: HTTP {r.status_code}');r.raise_for_status();return r.json()
             status=get('status');
-            if not status.get('configured'): print('OpenAQ not configured. Start local secure launcher.');return 2
+            if not status.get('configured'): print('OpenAQ not configured. Check server configuration and shared storage.');return 2
             d=get('nearby',{'latitude':a.latitude,'longitude':a.longitude})
             print(f'{len(d["results"])} station(s); partial={d["partial"]}; cache={d["cache_status"]}')
             if not d['results']: print('Discovery succeeded but no stations returned. Live measurements unverified.');return 2

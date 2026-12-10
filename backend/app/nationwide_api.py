@@ -5,7 +5,9 @@ from threading import Lock, BoundedSemaphore
 from time import monotonic, time
 from math import isfinite
 import httpx
+import json
 from fastapi import APIRouter, HTTPException, Query
+from . import environment_cloud as shared
 from .national_aqi import KEYS, number, parse_hourly, estimate
 
 router=APIRouter(prefix='/api/nationwide',tags=['Nationwide model estimates'])
@@ -16,15 +18,38 @@ LOCK=Lock(); ACTIVE=BoundedSemaphore(4); CACHE=OrderedDict(); EVENTS=deque(); DA
 STRIPES=[Lock() for _ in range(64)]
 
 def get_json(url,params):
-    with httpx.Client(timeout=httpx.Timeout(12,connect=5),follow_redirects=False) as client:
-        r=client.get(url,params=params)
-        r.raise_for_status()
-        data=r.json()
+    with httpx.Client(timeout=shared.provider_timeout(12,5),follow_redirects=False) as client:
+        with client.stream('GET',url,params=params) as r:
+            r.raise_for_status()
+            body=bytearray()
+            for chunk in r.iter_bytes():
+                shared.check_deadline()
+                body.extend(chunk)
+                if len(body)>500_000: raise ValueError('Oversized provider response')
+        data=json.loads(body)
         if not isinstance(data,dict) or data.get('error'): raise ValueError('Invalid provider response')
         return data
 
 def cached(key, loader, ttl, stale):
     global DAY, COUNT, BLOCK
+    if shared.enabled():
+        def load():
+            try:
+                data=loader()
+                if key[0]=='air':
+                    rows,a,b=data
+                    return {'rows':{t.isoformat():v for t,v in rows.items()},'latitude':a,'longitude':b}
+                return data
+            except httpx.HTTPStatusError as e:
+                if e.response.status_code==429: raise HTTPException(503,'CAMS quota reached',headers={'Retry-After':'300'}) from None
+                if e.response.status_code<500: raise HTTPException(424,'Provider rejected request') from None
+                raise HTTPException(502,'Atmospheric provider unavailable') from None
+            except (httpx.RequestError,ValueError,KeyError,TypeError,OverflowError):
+                raise HTTPException(502,'Atmospheric provider unavailable') from None
+        data,status,age=shared.run('cams',key,load,ttl,stale)
+        if key[0]=='air':
+            data=({datetime.fromisoformat(t):v for t,v in data['rows'].items()},data['latitude'],data['longitude'])
+        return data,status,age
     # Striped locks bound memory and coalesce identical requests within a process.
     with STRIPES[hash(key)%len(STRIPES)]:
         with LOCK:
@@ -62,7 +87,14 @@ def load_air(lat,lon):
     if not isinstance(a,(int,float)) or not isinstance(b,(int,float)) or not isfinite(a) or not isfinite(b) or abs(a-lat)>2 or abs(b-lon)>2: raise ValueError('Invalid model coordinates')
     return rows,a,b
 
+@router.get('/status')
+def status():
+    return {'configured':not shared.enabled() or shared.storage_ready('cams'),
+            'storage':'shared-postgresql' if shared.enabled() else 'local-memory',
+            'note':'Storage readiness only; no upstream request performed'}
+
 @router.get('/estimate')
+@shared.cloud_deadline
 def local_estimate(latitude:float=Query(...,ge=6,le=38),longitude:float=Query(...,ge=67,le=98)):
     # Bounding rectangle, not a legal national border check. Round cache keys only.
     if not isfinite(latitude) or not isfinite(longitude): raise HTTPException(422,'Invalid coordinates')
@@ -86,6 +118,7 @@ def load_places(q):
             for r in rows if isinstance(r,dict) and r.get('country_code')=='IN' and number(r.get('latitude')) and number(r.get('longitude')) and 6<=r['latitude']<=38 and 67<=r['longitude']<=98][:10]
 
 @router.get('/search')
+@shared.cloud_deadline
 def search(q:str=Query(...,min_length=2,max_length=80)):
     q=' '.join(q.split())
     if len(q)<2: raise HTTPException(422,'Enter a place name')

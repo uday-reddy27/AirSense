@@ -9,7 +9,7 @@ def main():
     try:
         with httpx.Client(timeout=110,follow_redirects=False) as client:
             r=client.get(base+'/status');print('Status HTTP',r.status_code);r.raise_for_status()
-            if not r.json().get('configured'):raise SystemExit('Satellite is not configured; use satellite_probe --serve in local mode.')
+            if not r.json().get('configured'):raise SystemExit('Satellite is not configured; use satellite_probe --serve locally or enable and prepare cloud snapshots.')
             for i in range(2):
                 r=client.get(base+'/daily',params=params);print('Daily HTTP',r.status_code);r.raise_for_status();d=r.json()
                 if d.get('unit')!='mol/m²' or len(d.get('rows',[]))!=7 or d.get('product')!=args.product:raise SystemExit('Unexpected satellite schema')

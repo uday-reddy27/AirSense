@@ -9,6 +9,7 @@ from time import monotonic, time
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query
+from . import environment_cloud as shared
 from .national_aqi import BREAKS, index, category, number
 
 router = APIRouter(prefix='/api/openaq', tags=['OpenAQ station observations'])
@@ -77,11 +78,12 @@ def mass(v, unit):
 def request(path, params):
     configured()
     try:
-        with httpx.Client(timeout=httpx.Timeout(15,connect=5),follow_redirects=False) as client:
+        with httpx.Client(timeout=shared.provider_timeout(15,5),follow_redirects=False) as client:
             with client.stream('GET', BASE+path, params=params, headers={'X-API-Key':key(),'Accept':'application/json'}) as r:
                 r.raise_for_status()
                 body=bytearray()
                 for chunk in r.iter_bytes():
+                    shared.check_deadline()
                     body.extend(chunk)
                     if len(body)>MAX_BYTES: raise ValueError('Oversized response')
         data=json.loads(body)
@@ -105,6 +107,8 @@ def cached(path, params, ttl):
     """Every outbound request counts, including failed calls. No stale data on auth failures."""
     global DAY, COUNT
     configured()
+    if shared.enabled():
+        return shared.run('openaq',[path,params],lambda:request(path,params),ttl)
     k=(path,tuple(sorted(params.items())))
     with STRIPES[hash(k)%len(STRIPES)]:
         with LOCK:
@@ -175,10 +179,11 @@ def latest_rows(payload,s,now):
 
 @router.get('/status')
 def status():
-    return dict(configured=bool(key()),source=SOURCE,coverage='Indian stationary locations; availability varies',note='No live provider request performed')
+    return dict(configured=bool(key()) and (not shared.enabled() or shared.storage_ready('openaq')),source=SOURCE,coverage='Indian stationary locations; availability varies',note='No live provider request performed')
 
 
 @router.get('/nearby')
+@shared.cloud_deadline
 def nearby(latitude:float=Query(...,ge=6,le=38),longitude:float=Query(...,ge=67,le=98)):
     if not isfinite(latitude) or not isfinite(longitude): raise HTTPException(422,'Invalid coordinates')
     a,b=round(latitude,2),round(longitude,2)
@@ -195,6 +200,7 @@ def nearby(latitude:float=Query(...,ge=6,le=38),longitude:float=Query(...,ge=67,
 
 
 @router.get('/station')
+@shared.cloud_deadline
 def readings(location_id:int=Query(...,gt=0,le=2147483647)):
     s=station_detail(location_id)
     payload,state,age=cached(f'/locations/{location_id}/latest',dict(limit=100,page=1),300)
@@ -228,6 +234,7 @@ def hours(sensor,begin,end):
 
 
 @router.get('/history')
+@shared.cloud_deadline
 def history(location_id:int=Query(...,gt=0,le=2147483647),sensor_id:int=Query(...,gt=0,le=2147483647)):
     s=station_detail(location_id); sensor=next((p for p in s['sensors'] if p['id']==sensor_id),None)
     if not sensor: raise HTTPException(404,'Sensor does not belong to this station')
@@ -259,6 +266,7 @@ def station_index(series,now):
 
 
 @router.get('/aqi')
+@shared.cloud_deadline
 def calculated(location_id:int=Query(...,gt=0,le=2147483647)):
     s=station_detail(location_id); candidates={}; excluded=[]
     for p in s['sensors']:

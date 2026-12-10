@@ -11,6 +11,8 @@ from typing import Literal
 import httpx
 from fastapi import APIRouter, HTTPException, Query
 
+from . import environment_cloud as shared
+
 router = APIRouter(prefix='/api/satellite', tags=['Satellite observations'])
 TOKEN_URL = 'https://identity.dataspace.copernicus.eu/auth/realms/CDSE/protocol/openid-connect/token'
 STATS_URL = 'https://sh.dataspace.copernicus.eu/statistics/v1'
@@ -23,9 +25,8 @@ DAY, MONTH, DAILY, MONTHLY, BLOCK = None, None, 0, 0, 0
 
 
 def configured():
-    # Process-local budget is not adequate across cloud replicas. Fail closed.
-    return (os.getenv('AIRSENSE_CLOUD_MODE','off').strip().lower() == 'off'
-            and bool(os.getenv('CDSE_CLIENT_ID','').strip() and os.getenv('CDSE_CLIENT_SECRET','').strip()))
+    if shared.enabled(): return shared.satellite_enabled()
+    return bool(os.getenv('CDSE_CLIENT_ID','').strip() and os.getenv('CDSE_CLIENT_SECRET','').strip())
 
 
 def request(url, **kwargs):
@@ -109,12 +110,22 @@ def parse(data,end):
     return [out.get(a,{'from':utc(a),'to':utc(expected[a]),'mean':None,'min':None,'max':None,'valid_samples':None,'sample_count':None,'status':'not_returned'}) for a in sorted(expected)]
 
 
+def fetch_statistics(box,product,end):
+    token=access_token()
+    data=request(STATS_URL,json=payload(box,product,end),headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
+    return {'source':SOURCE,'product':product,'description':PRODUCTS[product][0],'unit':'mol/m²','min_qa_percent':PRODUCTS[product][1],'bbox':box,'rows':parse(data,end),'retrieved_at':utc(datetime.now(timezone.utc)),'note':'Daily UTC area statistics of satellite atmospheric columns, not surface concentration, AQI, independent native pixel counts or exact acquisition timestamps.'}
+
+
 def estimate(lat,lon,product):
     global DAY,MONTH,DAILY,MONTHLY
     if not configured(): raise HTTPException(503,'Satellite service is not configured or is disabled in cloud mode')
     box=bounds(lat,lon)
     if product not in PRODUCTS: raise HTTPException(422,'Unknown satellite product')
     now=datetime.now(timezone.utc); end=now.replace(hour=0,minute=0,second=0,microsecond=0)
+    if shared.enabled():
+        queries=[[box,product,(end-timedelta(days=i)).date().isoformat()] for i in range(3)]
+        result,state,age=shared.read_only('satellite',queries,72*3600)
+        return dict(result,cache_status=state,cache_age_seconds=age)
     key=(tuple(box),product,end.date())
     if not LOCK.acquire(blocking=False): raise HTTPException(503,'Satellite service busy; retry later',headers={'Retry-After':'10'})
     try:
@@ -125,9 +136,7 @@ def estimate(lat,lon,product):
         if MONTH!=(now.year,now.month): MONTH=(now.year,now.month); MONTHLY=0
         if monotonic()<BLOCK or DAILY>=20 or MONTHLY>=120: raise HTTPException(503,'Local satellite request budget reached; retry later')
         DAILY+=1; MONTHLY+=1
-        token=access_token()
-        data=request(STATS_URL,json=payload(box,product,end),headers={'Authorization':'Bearer '+token,'Accept':'application/json'})
-        result={'source':SOURCE,'product':product,'description':PRODUCTS[product][0],'unit':'mol/m²','min_qa_percent':PRODUCTS[product][1],'bbox':box,'rows':parse(data,end),'retrieved_at':utc(datetime.now(timezone.utc)),'cache_status':'provider','cache_age_seconds':0,'note':'Daily UTC area statistics of satellite atmospheric columns, not surface concentration, AQI, independent native pixel counts or exact acquisition timestamps.'}
+        result=dict(fetch_statistics(box,product,end),cache_status='provider',cache_age_seconds=0)
         CACHE[key]=(monotonic(),result); CACHE.move_to_end(key)
         while len(CACHE)>96: CACHE.popitem(last=False)
         return result
@@ -135,7 +144,9 @@ def estimate(lat,lon,product):
 
 
 @router.get('/status')
-def status(): return {'configured':configured(),'products':list(PRODUCTS),'source':SOURCE,'cloud_enabled':False}
+def status():
+    ready=configured() and (not shared.enabled() or shared.storage_ready('satellite'))
+    return {'configured':ready,'products':list(PRODUCTS),'source':SOURCE,'cloud_enabled':shared.enabled() and ready,'mode':'prepared-snapshots' if shared.enabled() else 'local-processing'}
 
 
 @router.get('/daily')

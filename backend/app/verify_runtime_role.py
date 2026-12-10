@@ -320,6 +320,10 @@ def verify_table_permissions(connection):
         permissions.update({"provider_cache": {"SELECT", "INSERT", "UPDATE"},
                             "provider_budget": {"SELECT", "UPDATE"}})
 
+    if os.getenv("AIRSENSE_VERIFY_ENVIRONMENT_STORAGE", "off").strip().lower() == "on":
+        permissions.update({"environment_provider_cache": {"SELECT", "INSERT", "UPDATE"},
+                            "environment_provider_budget": {"SELECT", "UPDATE"}})
+
     for table_name, expected in permissions.items():
 
         qualified_name = f"public.{table_name}"
