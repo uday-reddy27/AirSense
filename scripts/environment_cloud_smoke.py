@@ -1,8 +1,40 @@
 """HTTPS-only anonymous checks against a deployed AirSense service. No secrets."""
 import argparse
 import sys
+import re
 from urllib.parse import urlsplit
 import httpx
+
+
+SAFE_DETAILS = frozenset({
+    'OpenAQ is not configured on this server',
+    'OpenAQ quota reached; retry later',
+    'OpenAQ credentials or access rejected',
+    'OpenAQ unavailable or invalid response',
+    'OpenAQ returned an unsuccessful response',
+    'OpenAQ request budget reached',
+    'OpenAQ resource not found',
+    'Shared environmental storage unavailable; retry later',
+    'Shared environmental storage unavailable',
+    'Environmental provider busy or shared budget reached',
+    'Shared environmental cache write failed',
+    'Provider request time budget reached; retry later',
+    'No prepared satellite observations for this area and product; select a prepared location or check later',
+})
+
+
+def report_http_error(response):
+    # Print only exact known application messages, never arbitrary response bodies.
+    try:
+        data = response.json() if len(response.content) <= 16384 else None
+        detail = data.get('detail') if isinstance(data, dict) else None
+        if isinstance(detail, str) and detail in SAFE_DETAILS:
+            print('Application diagnostic:', detail)
+    except (ValueError, UnicodeError):
+        pass
+    retry = response.headers.get('Retry-After', '')
+    if re.fullmatch(r'[0-9]{1,8}', retry):
+        print('Retry-After:', retry, 'seconds')
 
 
 def require(ok,message):
@@ -12,6 +44,7 @@ def require(ok,message):
 def run(client,lat,lon,openaq=False,satellite=False,product='NO2'):
     def get(path,params=None):
         r=client.get(path,params=params);print(f'GET {path}: HTTP {r.status_code}',flush=True)
+        if not r.is_success: report_http_error(r)
         r.raise_for_status();return r.json()
     point={'latitude':lat,'longitude':lon}
     ready=get('/ready');require(ready.get('status')=='ready','Cloud not ready')
