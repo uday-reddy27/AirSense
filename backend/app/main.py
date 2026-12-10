@@ -61,6 +61,7 @@ from .cpcb_api import router as cpcb_router
 from .nationwide_api import router as nationwide_router
 from .openaq_api import router as openaq_router
 from .satellite_api import router as satellite_router
+from .firms_api import router as firms_router
 
 from .operations import (
     router as operations_router,
@@ -157,6 +158,7 @@ app.include_router(cpcb_router)
 app.include_router(nationwide_router)
 app.include_router(openaq_router)
 app.include_router(satellite_router)
+app.include_router(firms_router)
 
 
 # ==================================================

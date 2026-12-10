@@ -71,9 +71,10 @@ class EnvironmentPostgreSQLTests(unittest.TestCase):
             if conn.execute(text('SELECT current_database()')).scalar_one()!='airsense_cache_test': raise RuntimeError('Unexpected test database')
             with conn.connection.driver_connection.cursor() as cur:
                 cur.execute((Path(__file__).resolve().parents[1]/'app/sql/005_environment_cloud.sql').read_text())
+                cur.execute((Path(__file__).resolve().parents[1]/'app/sql/006_firms_provider.sql').read_text())
         cls.stores=[Store(engine) for engine in cls.engines]
         for store in cls.stores:
-            for p in ('cams','openaq','satellite'): store.health(p)
+            for p in ('cams','openaq','satellite','firms'): store.health(p)
 
     def setUp(self):
         with self.engines[0].begin() as conn:
@@ -118,3 +119,16 @@ class EnvironmentPostgreSQLTests(unittest.TestCase):
             with conn.connection.driver_connection.cursor() as cur: cur.execute((Path(__file__).resolve().parents[1]/'app/sql/005_environment_cloud.sql').read_text())
         with self.engines[1].connect() as conn:
             self.assertEqual(conn.execute(text("SELECT day_count FROM public.environment_provider_budget WHERE provider='satellite'")).scalar_one(),1)
+
+    def test_firms_migration_and_cross_instance_cache(self):
+        from app.environment_cloud import key_for
+        a,b=self.stores
+        lease=a.acquire('firms'); self.assertIsNotNone(lease)
+        self.assertIsNotNone(b.acquire('cams'))
+        k=key_for(['firms-v1','Hyderabad']); self.assertTrue(a.put('firms',k,{'count':0},lease)); a.release('firms',lease)
+        with self.engines[0].connect().execution_options(isolation_level='AUTOCOMMIT') as conn:
+            with conn.connection.driver_connection.cursor() as cur:
+                cur.execute((Path(__file__).resolve().parents[1]/'app/sql/006_firms_provider.sql').read_text())
+        self.assertEqual(b.get('firms',k)[0],{'count':0})
+        with self.engines[1].connect() as conn:
+            self.assertEqual(conn.execute(text("SELECT day_count FROM public.environment_provider_budget WHERE provider='firms'")).scalar_one(),1)

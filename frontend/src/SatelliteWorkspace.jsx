@@ -2,6 +2,7 @@ import React, {useEffect,useRef,useState} from 'react';
 import {MapContainer,TileLayer,Rectangle,CircleMarker,useMapEvents} from 'react-leaflet';
 import {ResponsiveContainer,LineChart,Line,XAxis,YAxis,CartesianGrid,Tooltip} from 'recharts';
 import 'leaflet/dist/leaflet.css';
+import FirmsWorkspace from './FirmsWorkspace';
 const products={NO2:'Nitrogen dioxide · tropospheric column',CO:'Carbon monoxide · total column',SO2:'Sulphur dioxide · total column',O3:'Ozone · total column',HCHO:'Formaldehyde · tropospheric column'};
 const places={Hyderabad:[17.385,78.4867],Delhi:[28.6139,77.209],Mumbai:[19.076,72.8777],Bengaluru:[12.9716,77.5946],Chennai:[13.0827,80.2707],Kolkata:[22.5726,88.3639]};
 const valid=(a,b)=>String(a).trim()!==''&&String(b).trim()!==''&&Number.isFinite(+a)&&Number.isFinite(+b)&&+a>=6&&+a<=38&&+b>=67&&+b<=98;
@@ -25,5 +26,6 @@ export default function SatelliteWorkspace(){
   <div className="satellite-chart" aria-label="Daily column statistics; equivalent values in table below"><ResponsiveContainer width="100%" height={240}><LineChart data={rows.map(r=>({...r,day:r.from.slice(5,10)}))} margin={{left:12,right:18,top:12,bottom:6}}><CartesianGrid strokeDasharray="2 4"/><XAxis dataKey="day"/><YAxis width={82} tickFormatter={format}/><Tooltip formatter={v=>[format(v),'Area mean (mol/m²)']}/><Line dataKey="mean" stroke="var(--chart-line)" strokeWidth={2} connectNulls={false} isAnimationActive={false}/></LineChart></ResponsiveContainer></div>
   <div className="table-wrap"><table><thead><tr><th>UTC day</th><th>Mean</th><th>Minimum</th><th>Maximum</th><th>Valid grid samples</th><th>Status</th></tr></thead><tbody>{rows.map(r=><tr key={r.from}><th scope="row">{r.from.slice(0,10)}</th><td>{format(r.mean)}</td><td>{format(r.min)}</td><td>{format(r.max)}</td><td>{r.valid_samples==null?'—':`${r.valid_samples}/${r.sample_count}`}</td><td>{r.status.replaceAll('_',' ')}</td></tr>)}</tbody></table></div><p>{result.note} Grid samples are not independent native satellite pixels. Negative retrievals are preserved; missing data is never zero-filled.</p></section>}
   <section className="panel satellite-method"><h2>Source and interpretation</h2><p>Contains modified Copernicus Sentinel-5P data, processed by Sentinel Hub / AirSense. <a href="https://documentation.dataspace.copernicus.eu/APIs/SentinelHub/Data/S5PL2.html" target="_blank" rel="noreferrer">Product documentation</a> · <a href="https://dataspace.copernicus.eu/" target="_blank" rel="noreferrer">Copernicus Data Space</a>. No conversion to ground-level concentration or AQI is attempted. Satellite coverage varies with retrieval quality, clouds and acquisition timing.</p></section>
+  <FirmsWorkspace/>
  </div>;
 }

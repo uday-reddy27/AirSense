@@ -17,7 +17,7 @@ from uuid import uuid4
 from fastapi import HTTPException
 from sqlalchemy import text
 
-POLICIES = {'cams': (12, 300, 9000), 'openaq': (12, 200, 6000), 'satellite': (6, 20, 120)}
+POLICIES = {'cams': (12, 300, 9000), 'openaq': (12, 200, 6000), 'satellite': (6, 20, 120), 'firms': (8, 14, 240)}
 LEASE_SECONDS = 180
 DEADLINE = ContextVar("environment_deadline", default=None)
 MAX_BYTES = 240_000  # margin below PostgreSQL's serialized JSON size limit
@@ -156,11 +156,11 @@ def storage_ready(provider):
         return False
 
 
-def run(provider, query, loader, ttl, stale=0):
+def run(provider, query, loader, ttl, stale=0, *, cache_key=None):
     """Returns payload, cache status, age. Fail closed on DB errors; no memory fallback."""
     try:
         db = store()
-        key = key_for(query)
+        key = cache_key if cache_key is not None else key_for(query)
         old = db.get(provider,key)
         if old and old[1]<ttl: return old[0],'cached',int(old[1])
         lease = db.acquire(provider)
