@@ -2,7 +2,10 @@ import getpass
 import secrets
 import sys
 
-from importlib.metadata import version
+from importlib.metadata import (
+    PackageNotFoundError,
+    version
+)
 from pathlib import Path
 
 
@@ -104,10 +107,22 @@ def openweather_key():
 
 def save_model_constraints():
 
-    lines = [
-        f"{package}=={version(package)}"
-        for package in ML_PACKAGES
-    ]
+    try:
+
+        lines = [
+            f"{package}=={version(package)}"
+            for package in ML_PACKAGES
+        ]
+
+    except PackageNotFoundError as error:
+
+        raise RuntimeError(
+            f"Required package is not installed: {error}. "
+            "Activate the Python 3.12 backend virtual "
+            "environment and run: cd backend && "
+            "python -m pip install -r requirements.txt "
+            "-c model-constraints.txt"
+        ) from None
 
     CONSTRAINTS.write_text(
         "\n".join(lines) + "\n",

@@ -1,11 +1,47 @@
+test_export (test_analytics.AnalyticsTests.test_export) ... ok
+test_invalid_dates_and_empty (test_analytics.AnalyticsTests.test_invalid_dates_and_empty) ... ok
+test_matching_and_version (test_analytics.AnalyticsTests.test_matching_and_version) ... ok
 test_categories (test_api.APITests.test_categories) ... ok
 test_health_and_model (test_api.APITests.test_health_and_model) ... ok
 test_live_provider_mock (test_api.APITests.test_live_provider_mock) ... ok
 test_manual_and_invalid (test_api.APITests.test_manual_and_invalid) ... ok
 test_monitor_and_history (test_api.APITests.test_monitor_and_history) ... ok
 test_unknown_city (test_api.APITests.test_unknown_city) ... ok
+test_exact_horizon_and_purge (test_historical.HistoricalTests.test_exact_horizon_and_purge) ... ok
+test_pollution_parse (test_historical.HistoricalTests.test_pollution_parse) ... ok
+test_proxy_windows_and_co_units (test_historical.HistoricalTests.test_proxy_windows_and_co_units) ... ok
+test_category_boundaries (test_model.CategoryTests.test_category_boundaries) ... ok
+test_same_seed_is_reproducible (test_model.SyntheticDataTests.test_same_seed_is_reproducible) ... ok
+test_schema_and_ranges (test_model.SyntheticDataTests.test_schema_and_ranges) ... ok
+test_duplicate_rows_are_rejected (test_model.TrainingTests.test_duplicate_rows_are_rejected) ... ok
+test_missing_columns_are_rejected (test_model.TrainingTests.test_missing_columns_are_rejected) ... ok
+test_negative_measurements_are_rejected (test_model.TrainingTests.test_negative_measurements_are_rejected) ... ok
+test_out_of_range_labels_are_rejected (test_model.TrainingTests.test_out_of_range_labels_are_rejected) ... ok
+test_training_writes_model_and_report (test_model.TrainingTests.test_training_writes_model_and_report) ... ok
+test_monitoring_and_alerts (test_monitoring.MonitoringTests.test_monitoring_and_alerts) ... Hyderabad: New forecast saved
+Delhi: New forecast saved
+Mumbai: Forecast unavailable (HTTP 503)
+Bengaluru: New forecast saved
+Chennai: New forecast saved
+Kolkata: New forecast saved
+Hyderabad: Existing forecast reused
+Delhi: Existing forecast reused
+Mumbai: Forecast unavailable (HTTP 503)
+Bengaluru: Existing forecast reused
+Chennai: Existing forecast reused
+Kolkata: Existing forecast reused
+ok
+test_schedule (test_monitoring.MonitoringTests.test_schedule) ... ok
+test_cache_hit (test_security.OperationsTests.test_cache_hit) ... ok
+test_stale_cache (test_security.OperationsTests.test_stale_cache) ... ok
+test_worker_heartbeat (test_security.OperationsTests.test_worker_heartbeat) ... ok
+test_expensive_rate_limit (test_security.SecurityTests.test_expensive_rate_limit) ... ok
+test_login_logout_and_expiration (test_security.SecurityTests.test_login_logout_and_expiration) ... ok
+test_login_rate_limit (test_security.SecurityTests.test_login_rate_limit) ... ok
+test_origin_protection (test_security.SecurityTests.test_origin_protection) ... ok
+test_request_body_limit (test_security.SecurityTests.test_request_body_limit) ... ok
 
 ----------------------------------------------------------------------
-Ran 6 tests in 0.047s
+Ran 30 tests in 2.399s
 
 OK

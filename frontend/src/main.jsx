@@ -1,5 +1,7 @@
 
 import React, {
+  Suspense,
+  lazy,
   useEffect,
   useState
 } from "react";
@@ -43,12 +45,25 @@ import {
   Legend
 } from "recharts";
 
-import {
-  PollutionMap,
-  MonitoringPage
-} from "./GeoWorkspace";
+// The map (Leaflet) and analytics workspaces are only needed
+// when their tab is opened, so they load on demand and keep the
+// initial JavaScript download small.
 
-import AnalyticsWorkspace from "./AnalyticsWorkspace";
+const PollutionMap = lazy(() =>
+  import("./GeoWorkspace").then(
+    (module) => ({ default: module.PollutionMap })
+  )
+);
+
+const MonitoringPage = lazy(() =>
+  import("./GeoWorkspace").then(
+    (module) => ({ default: module.MonitoringPage })
+  )
+);
+
+const AnalyticsWorkspace = lazy(
+  () => import("./AnalyticsWorkspace")
+);
 
 import { SecurityGate, SessionControls } from "./SecurityGate";
 
@@ -2537,16 +2552,26 @@ function App() {
                 <TemporalPage mode={mode} />
               )}
 
-              {tab === "Pollution map" && (
-                <PollutionMap />
-              )}
+              {(
+                tab === "Pollution map"
+                || tab === "Monitoring & alerts"
+                || tab === "Advanced analytics"
+              ) && (
+                <Suspense
+                  fallback={<Empty>Loading workspace…</Empty>}
+                >
+                  {tab === "Pollution map" && (
+                    <PollutionMap />
+                  )}
 
-              {tab === "Monitoring & alerts" && (
-                <MonitoringPage />
-              )}
+                  {tab === "Monitoring & alerts" && (
+                    <MonitoringPage />
+                  )}
 
-              {tab === "Advanced analytics" && (
-                <AnalyticsWorkspace />
+                  {tab === "Advanced analytics" && (
+                    <AnalyticsWorkspace />
+                  )}
+                </Suspense>
               )}
 
               {tab === "History" && (

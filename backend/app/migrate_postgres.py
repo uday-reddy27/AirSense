@@ -281,7 +281,7 @@ def copy_table(
 
     print(
 
-        f"Full data verification: PASSED"
+        "Full data verification: PASSED"
     )
 
     return source_count

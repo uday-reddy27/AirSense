@@ -255,8 +255,10 @@ AirSense/
 
 ### 1. Clone the Repository
 
-Clone the authorized AirSense repository using
-GitHub's HTTPS or SSH clone URL.
+```bash
+git clone https://github.com/uday-reddy27/AirSense.git
+cd AirSense
+```
 
 ### 2. Configure the Python Environment
 
@@ -266,6 +268,18 @@ Windows CMD:
 cd backend
 py -3.12 -m venv .venv
 .venv\Scripts\activate.bat
+
+python -m pip install -r requirements.txt -c model-constraints.txt
+
+cd ..
+```
+
+Linux or macOS:
+
+```bash
+cd backend
+python3.12 -m venv .venv
+source .venv/bin/activate
 
 python -m pip install -r requirements.txt -c model-constraints.txt
 
@@ -303,6 +317,44 @@ http://127.0.0.1:8080/
 
 Sign in using the operator password configured
 during secret generation.
+
+## Quick Start Without Docker (Demo Mode)
+
+For a fast local look at the dashboard, no Docker,
+PostgreSQL or API key is needed. Demo mode uses a
+local SQLite file and simulated measurements.
+
+Terminal 1 (backend, with the Python environment from
+step 2 activated):
+
+```bash
+cd backend
+DATA_MODE=demo AIRSENSE_SECURITY=off \
+  uvicorn app.main:app --port 8000
+```
+
+On Windows CMD, set the variables first with
+`set DATA_MODE=demo` and `set AIRSENSE_SECURITY=off`,
+then run `uvicorn app.main:app --port 8000`.
+
+Terminal 2 (frontend):
+
+```bash
+cd frontend
+npm ci
+npm run dev
+```
+
+Open http://localhost:5173/. The Vite dev server
+forwards `/api` and `/docs` to the backend.
+
+Demo mode cannot produce the advanced 24-hour
+forecast, so the Overview and Temporal forecast
+pages show "Live data mode is required". That
+feature needs `DATA_MODE=live` and an OpenWeather
+API key, which the Docker setup configures for you.
+Demo mode is for local exploration only and must not
+be exposed publicly, because security is disabled.
 
 ## API Documentation
 
@@ -380,6 +432,18 @@ docker compose stop
 docker compose up -d
 ```
 
+## Troubleshooting
+
+| Symptom | Cause and fix |
+|---|---|
+| `setup_docker_secrets.py` says to use Python 3.12 | The script only runs on Python 3.12. Activate the backend virtual environment created with `py -3.12` or `python3.12` and run it again. |
+| `Required package is not installed` | Install the backend packages first: `cd backend` then `python -m pip install -r requirements.txt -c model-constraints.txt`. |
+| "Live data mode is required for advanced forecasting" | Expected in demo mode. The 24-hour forecast needs `DATA_MODE=live` and an OpenWeather key, which the Docker setup provides. |
+| Page does not load at `localhost:5173` or `8080` | Port 5173 is the Vite dev server (Quick Start). Port 8080 is the Docker application. Check `docker compose ps` for the Docker case. |
+| `docker compose up` fails on missing secrets | Run `python setup_docker_secrets.py` first. It creates the `secrets/` directory that `compose.yaml` reads. |
+| Map shows "Some map tiles failed to load" | The browser could not reach `tile.openstreetmap.org`. Forecast values still display; check your network or firewall. |
+| Cannot sign in or requests are rejected | Open the app at `http://127.0.0.1:8080` or `http://localhost:8080`. Other origins are rejected by the trusted-origin check. |
+
 ## Data and Model Limitations
 
 AirSense forecasts an experimental AQI proxy derived
@@ -413,8 +477,10 @@ backups are intentionally excluded from the repository.
 
 ## Additional Documentation
 
+- [Project Synopsis](docs/PROJECT.md)
 - [System Architecture](docs/ARCHITECTURE.md)
 - [Machine Learning Model Card](docs/MODEL_CARD.md)
+- [AWS Deployment Guide](docs/AWS.md)
 - [Security Policy](SECURITY.md)
 
 ## Acknowledgements
