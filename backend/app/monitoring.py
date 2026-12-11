@@ -21,10 +21,7 @@ from sqlalchemy.orm import (
 
 from . import database as db
 
-from .forecast_store import (
-    TemporalRecord,
-    save_forecast
-)
+from .forecast_store import TemporalRecord
 
 from .model import CITIES
 from .temporal import temporal_forecast
