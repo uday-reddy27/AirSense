@@ -10,6 +10,14 @@ test_unknown_city (test_api.APITests.test_unknown_city) ... ok
 test_exact_horizon_and_purge (test_historical.HistoricalTests.test_exact_horizon_and_purge) ... ok
 test_pollution_parse (test_historical.HistoricalTests.test_pollution_parse) ... ok
 test_proxy_windows_and_co_units (test_historical.HistoricalTests.test_proxy_windows_and_co_units) ... ok
+test_category_boundaries (test_model.CategoryTests.test_category_boundaries) ... ok
+test_same_seed_is_reproducible (test_model.SyntheticDataTests.test_same_seed_is_reproducible) ... ok
+test_schema_and_ranges (test_model.SyntheticDataTests.test_schema_and_ranges) ... ok
+test_duplicate_rows_are_rejected (test_model.TrainingTests.test_duplicate_rows_are_rejected) ... ok
+test_missing_columns_are_rejected (test_model.TrainingTests.test_missing_columns_are_rejected) ... ok
+test_negative_measurements_are_rejected (test_model.TrainingTests.test_negative_measurements_are_rejected) ... ok
+test_out_of_range_labels_are_rejected (test_model.TrainingTests.test_out_of_range_labels_are_rejected) ... ok
+test_training_writes_model_and_report (test_model.TrainingTests.test_training_writes_model_and_report) ... ok
 test_monitoring_and_alerts (test_monitoring.MonitoringTests.test_monitoring_and_alerts) ... Hyderabad: New forecast saved
 Delhi: New forecast saved
 Mumbai: Forecast unavailable (HTTP 503)
@@ -34,6 +42,6 @@ test_origin_protection (test_security.SecurityTests.test_origin_protection) ... 
 test_request_body_limit (test_security.SecurityTests.test_request_body_limit) ... ok
 
 ----------------------------------------------------------------------
-Ran 22 tests in 1.955s
+Ran 30 tests in 2.399s
 
 OK
