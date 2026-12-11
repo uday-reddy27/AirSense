@@ -1,0 +1,23 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {ATLAS_CITIES,ATLAS_HORIZONS,validCoordinates,gridKey,rememberPreset,snapshotForCity,atlasForecast,scorePresentation,formatNumber,formatTime,markerStyle,createIntentGuard,nextForecastHour} from '../src/atlasDesign.js';
+test('seven preset cells are unique and valid',()=>{assert.equal(ATLAS_CITIES.length,7);assert.equal(new Set(ATLAS_CITIES.map(c=>gridKey(c.latitude,c.longitude))).size,7);assert.ok(ATLAS_CITIES.every(c=>validCoordinates(c.latitude,c.longitude)))});
+test('invalid and empty coordinates do not produce a cell',()=>{for(const [a,b] of [['',78],[null,78],[17,undefined],[5,78],[17,99],[NaN,78],[Infinity,78]])assert.equal(gridKey(a,b),null)});
+test('rounded query cell matches the existing privacy contract',()=>assert.equal(gridKey(17.385,78.4867),'17.4,78.5'));
+test('watchlist starts with no fabricated values',()=>assert.ok(ATLAS_CITIES.every(c=>snapshotForCity({},c)===null)));
+test('watchlist accepts only fixed preset cells',()=>{const empty={}, d={current:{aqi:116}};assert.equal(rememberPreset(empty,gridKey(21,80),d),empty);const result=rememberPreset(empty,'17.4,78.5',d);assert.equal(snapshotForCity(result,ATLAS_CITIES[0]),d);assert.equal(snapshotForCity(empty,ATLAS_CITIES[0]),null)});
+test('updating one preset preserves other snapshots',()=>{const a=gridKey(17.385,78.4867),b=gridKey(28.6139,77.209);const one=rememberPreset({},a,{current:{aqi:0}}),two=rememberPreset(one,b,{current:{range:[301,500]}}),three=rememberPreset(two,a,{current:{aqi:30}});assert.equal(Object.keys(three).length,2);assert.equal(three[a].current.aqi,30);assert.deepEqual(three[b].current.range,[301,500]);assert.equal(one[a].current.aqi,0)});
+test('forecast only presents specified horizons and preserves missing entries',()=>{const f=atlasForecast({aqi:0},[{horizon_hours:72,range:[301,500]},{horizon_hours:2,aqi:88},{horizon_hours:24,aqi:42}]);assert.deepEqual(f.map(p=>p.horizon_hours),ATLAS_HORIZONS);assert.equal(scorePresentation(f[0]).text,'0');assert.equal(scorePresentation(f[1]).text,'Unavailable');assert.equal(scorePresentation(f[5]).text,'42');assert.equal(scorePresentation(f[7]).text,'301–500')});
+test('forecast never interpolates absent data',()=>assert.ok(atlasForecast(null,null).every(p=>scorePresentation(p).range===null)));
+test('ranges crossing category boundaries remain neutral',()=>assert.equal(scorePresentation({range:[301,500]}).color,'var(--muted)'));
+test('numeric zero and invalid values stay distinguishable',()=>{assert.equal(formatNumber(0),'0');for(const v of [undefined,null,NaN,'0',Infinity])assert.equal(formatNumber(v),'—')});
+test('invalid timestamps are safe',()=>{assert.equal(formatTime('invalid'),'—');assert.equal(formatTime(null),'—');assert.match(formatTime('2026-12-10T00:00:00Z'),/IST$/)});
+test('map marker style contains only safe hexadecimal values and contrasting ink',()=>{for(const p of [null,{aqi:0},{aqi:500},{range:[301,500]},{aqi:'<img>'}]){const c=markerStyle(p);assert.match(c.background,/^#[0-9a-f]{6}$/i);assert.match(c.foreground,/^#(?:000000|ffffff)$/);}});
+
+test('a newer GPS intent invalidates an earlier callback',()=>{const g=createIntentGuard(),a=g.begin(),b=g.begin();assert.equal(g.isCurrent(a),false);assert.equal(g.isCurrent(b),true)});
+test('manual location selection invalidates pending GPS',()=>{const g=createIntentGuard(),a=g.begin();g.invalidate();assert.equal(g.isCurrent(a),false)});
+test('cleanup invalidates a pending request and permits later use',()=>{const g=createIntentGuard(),a=g.begin();g.invalidate();const b=g.begin();assert.equal(g.isCurrent(a),false);assert.equal(g.isCurrent(b),true)});
+test('separate workspace intent guards do not interfere',()=>{const a=createIntentGuard(),b=createIntentGuard(),t=a.begin();b.begin();b.invalidate();assert.equal(a.isCurrent(t),true)});
+test('forecast arrows navigate actual chronological horizons',()=>{assert.equal(nextForecastHour(1,'ArrowRight'),3);assert.equal(nextForecastHour(24,'ArrowDown'),48);assert.equal(nextForecastHour(48,'ArrowLeft'),24);assert.equal(nextForecastHour(12,'ArrowUp'),6)});
+test('forecast arrows stop at boundaries and Home/End select endpoints',()=>{assert.equal(nextForecastHour(0,'ArrowLeft'),0);assert.equal(nextForecastHour(72,'ArrowRight'),72);assert.equal(nextForecastHour(24,'Home'),0);assert.equal(nextForecastHour(24,'End'),72)});
+test('unrelated keys and unknown horizons are ignored',()=>{assert.equal(nextForecastHour(24,'Tab'),null);assert.equal(nextForecastHour(24,'Enter'),null);assert.equal(nextForecastHour(9,'ArrowRight'),null)});
