@@ -1,0 +1,14 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import {aqiRange,aqiText,bandColor,filterPages,forecastPoints,AQI_BANDS} from '../src/studioDesign.js';
+test('zero is a valid reading',()=>{assert.deepEqual(aqiRange({aqi:0}),[0,0]);assert.equal(aqiText({aqi:0}),'0')});
+test('an unresolved interval remains an interval',()=>assert.equal(aqiText({aqi:null,range:[301,500]}),'301–500'));
+test('missing values are not zero',()=>{for(const v of [null,undefined,{aqi:null,range:null},{aqi:NaN},{aqi:'12'},{range:[-1,20]},{range:[500,400]},{range:[0,501]}])assert.equal(aqiText(v),'Unavailable')});
+test('category boundaries match the Indian scale',()=>{for(const b of AQI_BANDS){assert.equal(bandColor({aqi:b.low}),b.color);assert.equal(bandColor({aqi:b.high}),b.color)}});
+test('multi-category ranges retain neutral styling',()=>assert.equal(bandColor({range:[301,500]}),'var(--muted)'));
+const groups=[{group:'Explore',pages:[['Nationwide AQI',null,'Air quality'],['Satellite',null,'Satellite observations']]},{group:'Forecast laboratory',pages:[['Temporal forecast',null,'24-hour forecast']]}];
+test('palette matches human labels and internal routes',()=>{assert.equal(filterPages(groups,'air quality')[0].name,'Nationwide AQI');assert.equal(filterPages(groups,'TEMPORAL')[0].name,'Temporal forecast')});
+test('palette matches multiple words across group and labels',()=>{assert.equal(filterPages(groups,'laboratory 24-hour')[0].name,'Temporal forecast');assert.equal(filterPages(groups,'unmatched').length,0)});
+test('empty palette filter lists all accessible workspaces',()=>assert.equal(filterPages(groups,'  ').length,3));
+test('forecast points preserve ranges, timestamps, and gaps',()=>{const now={aqi:116,time:'now'},f=[{horizon_hours:1,aqi:null,range:null},{horizon_hours:24,range:[301,500],time:'later'},{horizon_hours:72,aqi:0}];const pts=forecastPoints(now,f);assert.deepEqual(pts.map(p=>p.plotRange),[[116,116],null,[301,500],[0,0]]);assert.equal(pts[2].time,'later');assert.equal(f[0].plotRange,undefined)});
+test('forecast plot rejects out of bounds and nonnumeric horizons',()=>assert.equal(forecastPoints({},[{horizon_hours:73},{horizon_hours:-1},{horizon_hours:'1'}]).length,1));

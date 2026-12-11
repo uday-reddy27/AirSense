@@ -60,6 +60,10 @@ import { SecurityGate, SessionControls, usePublicAccess } from "./SecurityGate";
 import "./style.css";
 import "./workspace.css";
 import "./observatory.css";
+import "./studio.css";
+import "./atlas.css";
+import { MotionConfig } from "motion/react";
+import { WorkspaceCommand, StudioReveal } from "./StudioUI";
 import { useThemePreference, ThemeControl, LoadingCards, ObservationStatus } from "./WorkspaceUI";
 import { TRAINED_CITIES as trainedCities, canonicalCity, browserStorage, readPreference, writePreference, CITY_KEY } from "./uiPreferences";
 
@@ -2317,7 +2321,7 @@ function InsightsPage() {
 function WorkspaceNav({ tab, navigate }) {
   return <nav aria-label="Workspace navigation" className="observatory-nav">
     {nav.map(({group,pages}) => <div className="nav-group" key={group}><div className="nav-group-label">{group}</div>{pages.map(([name, Icon, label]) => <button type="button" key={name} onClick={() => navigate(name)}
-      className={tab === name ? "nav active" : "nav"} aria-current={tab === name ? "page" : undefined}>
+      className={tab === name ? "nav active" : "nav"} aria-label={label} title={label} aria-current={tab === name ? "page" : undefined}>
       <Icon size={17} aria-hidden="true" /><span>{label}</span>
     </button>)}</div>)}
   </nav>;
@@ -2385,7 +2389,7 @@ function App({ theme }) {
 
 
   return (
-    <div className="shell">
+    <div className={publicAccess ? "shell atlas-shell atlas-public" : "shell atlas-shell"}>
       <a className="skip-link" href="#workspace-content">Skip to main content</a>
       {/* SIDEBAR */}
 
@@ -2478,6 +2482,7 @@ function App({ theme }) {
           </div>
 
           <div className="top-actions">
+          <WorkspaceCommand groups={nav} current={tab} onNavigate={navigate} />
           <ThemeControl theme={theme} />
           <span className="status">
 
@@ -2500,7 +2505,7 @@ function App({ theme }) {
 
         <div className="content">
 
-          <div className="page-heading">
+          <StudioReveal key={tab} className="page-heading">
 
             <div>
 
@@ -2515,8 +2520,7 @@ function App({ theme }) {
 
             </div>
 
-          </div>
-
+          </StudioReveal>
 
           <ErrorMessage message={error} />
 
@@ -2607,7 +2611,7 @@ function App({ theme }) {
 
 function Root() {
   const theme = useThemePreference();
-  return <SecurityGate><App theme={theme} /></SecurityGate>;
+  return <MotionConfig reducedMotion="user"><SecurityGate><App theme={theme} /></SecurityGate></MotionConfig>;
 }
 
 createRoot(document.getElementById("root")).render(<Root />);
