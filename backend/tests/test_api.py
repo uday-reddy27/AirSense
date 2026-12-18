@@ -1,51 +1,206 @@
-import os
-import tempfile
-import unittest
-from datetime import datetime,timedelta
-from pathlib import Path
-from unittest.mock import patch
+import asyncio
 
-TMP=tempfile.TemporaryDirectory()
-os.environ['DATABASE_URL']='sqlite:///'+str(Path(TMP.name)/'test.db')
-os.environ['DATA_MODE']='demo'
+import httpx
+import pytest
 from fastapi.testclient import TestClient
-from app.main import app
-from app.model import category,FEATURES
-from app import weather
 
-class APITests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls):
-        cls.context=TestClient(app); cls.client=cls.context.__enter__()
-    @classmethod
-    def tearDownClass(cls): cls.context.__exit__(None,None,None)
-    def test_health_and_model(self):
-        self.assertEqual(self.client.get('/api/health').json()['status'],'ok')
-        m=self.client.get('/api/model').json(); self.assertEqual(m['horizon_hours'],24); self.assertEqual(m['features'],FEATURES)
-    def test_monitor_and_history(self):
-        r=self.client.post('/api/monitor',params={'city':'Hyderabad'}); self.assertEqual(r.status_code,200,r.text)
-        d=r.json(); p=d['prediction']; self.assertEqual(d['source'],'demo'); self.assertIsNone(d['provider_aqi'])
-        self.assertEqual(datetime.fromisoformat(p['target_at'])-datetime.fromisoformat(d['observed_at']),timedelta(hours=24))
-        self.assertTrue(0<=p['aqi']<=500)
-        h=self.client.get('/api/history',params={'city':'Hyderabad'}).json()['items']; self.assertIn(p['id'],[i['id'] for i in h])
-    def test_manual_and_invalid(self):
-        m=weather.demo('Delhi')['measurements']; data={'city':'Test','measurements':m}
-        r=self.client.post('/api/predict',json=data); self.assertEqual(r.status_code,200,r.text); self.assertEqual(r.json()['source'],'manual')
-        m['humidity']=101; self.assertEqual(self.client.post('/api/predict',json=data).status_code,422)
-        m['humidity']=50; m['pm25']=-1; self.assertEqual(self.client.post('/api/predict',json=data).status_code,422)
-    def test_unknown_city(self): self.assertEqual(self.client.post('/api/monitor?city=Atlantis').status_code,404)
-    def test_categories(self): self.assertEqual([category(i) for i in (0,50,51,100,101,201,301,401,500)],['Good','Good','Satisfactory','Satisfactory','Moderate','Poor','Very poor','Severe','Severe'])
-    def test_live_provider_mock(self):
-        import asyncio
-        import httpx
-        def handler(req):
-            if req.url.path.endswith('/direct'): data=[{'name':'Hyderabad','country':'IN','lat':17.3,'lon':78.4}]
-            elif req.url.path.endswith('/weather'): data={'main':{'temp':27,'humidity':55,'pressure':1011},'wind':{'speed':3},'weather':[{'description':'clear sky'}]}
-            else: data={'list':[{'dt':1700000000,'main':{'aqi':3},'components':{'pm2_5':45,'pm10':80,'no2':22,'so2':5,'co':300,'o3':25}}]}
-            return httpx.Response(200,json=data)
-        real=httpx.AsyncClient
-        with patch.object(weather,'KEY','fake'),patch.object(weather.httpx,'AsyncClient',side_effect=lambda **kw:real(transport=httpx.MockTransport(handler),**kw)):
-            result=asyncio.run(weather.live('Hyderabad,IN'))
-        self.assertEqual(result['provider_aqi'],3); self.assertEqual(result['measurements']['co'],300); self.assertEqual(result['source'],'openweather')
+from app import cpcb, forecast, main
+from app.cache import SwrCache
+from app.sample import sample_records
 
-if __name__=='__main__': unittest.main()
+
+@pytest.fixture()
+def client(monkeypatch):
+    monkeypatch.delenv("DATA_GOV_API_KEY", raising=False)
+    main.snapshot_cache = SwrCache(cpcb.load_snapshot, ttl=600, stale_ttl=3600)
+    with TestClient(main.app) as c:
+        yield c
+
+
+def test_build_snapshot_groups_and_scores():
+    rows = [
+        {"state": "S", "city": "C", "station": "A", "last_update": "01-01-2026 10:00:00", "pollutant_id": "PM2.5", "pollutant_avg": "80"},
+        {"state": "S", "city": "C", "station": "A", "last_update": "01-01-2026 10:00:00", "pollutant_id": "PM10", "pollutant_avg": "120"},
+        {"state": "S", "city": "C", "station": "A", "last_update": "01-01-2026 10:00:00", "pollutant_id": "NO2", "pollutant_avg": "NA"},
+        {"state": "S", "city": "C", "station": "A", "last_update": "01-01-2026 10:00:00", "pollutant_id": "SO2", "pollutant_avg": "10"},
+        {"state": "S", "city": "C", "station": "B", "last_update": "01-01-2026 10:00:00", "pollutant_id": "PM2.5", "pollutant_avg": "10"},
+    ]
+    snap = cpcb.build_snapshot(rows)
+    assert len(snap["stations"]) == 2 and len(snap["cities"]) == 1
+    scored = [s for s in snap["stations"] if s["aqi"] is not None]
+    assert len(scored) == 1 and scored[0]["name"] == "A"  # B has too few pollutants
+    assert snap["cities"][0]["aqi"] == scored[0]["aqi"]
+    assert snap["cities"][0]["updated"].endswith("+05:30")
+
+
+def test_parse_helpers():
+    assert cpcb.parse_value("NA") is None and cpcb.parse_value("-3") is None and cpcb.parse_value("12.5") == 12.5
+    assert cpcb.parse_time("11-07-2022 05:00:00").hour == 5
+    assert cpcb.parse_time("garbage") is None
+
+
+def test_health(client):
+    assert client.get("/api/health").json()["status"] == "ok"
+
+
+def test_snapshot_sample_mode_and_etag(client):
+    r = client.get("/api/snapshot")
+    assert r.status_code == 200
+    body = r.json()
+    assert body["source"] == "sample" and body["cities"]
+    assert "stations" not in body
+    again = client.get("/api/snapshot", headers={"If-None-Match": r.headers["etag"]})
+    assert again.status_code == 304
+
+
+def test_city_and_404(client):
+    ok = client.get("/api/city", params={"state": "Delhi", "city": "Delhi"})
+    assert ok.status_code == 200 and ok.json()["stations"]
+    assert client.get("/api/city", params={"state": "x", "city": "y"}).status_code == 404
+
+
+def test_forecast_uses_provider_and_maps_to_aqi(client, monkeypatch):
+    forecast._store.clear()
+    hours = 6
+    payload = {
+        "hourly": {
+            "time": [f"2026-01-01T0{i}:00" for i in range(hours)],
+            "pm2_5": [20, 40, 70, 100, 130, 200],
+            "pm10": [40, 80, 120, 180, 220, 300],
+            "nitrogen_dioxide": [10, 20, 30, 40, 50, 60],
+            "sulphur_dioxide": [5] * hours,
+            "carbon_monoxide": [400] * hours,
+            "ozone": [30] * hours,
+        }
+    }
+
+    class FakeClient:
+        def __init__(self, *a, **k): ...
+        async def __aenter__(self): return self
+        async def __aexit__(self, *a): ...
+        async def get(self, url, params=None):
+            return httpx.Response(200, json=payload, request=httpx.Request("GET", url))
+
+    monkeypatch.setattr(forecast.httpx, "AsyncClient", FakeClient)
+    r = client.get("/api/forecast", params={"state": "Delhi", "city": "Delhi"})
+    assert r.status_code == 200
+    series = r.json()["series"]
+    assert len(series) == hours
+    aqis = [p["aqi"] for p in series]
+    assert aqis == sorted(aqis) and aqis[0] < aqis[-1]
+    assert r.json()["peak"]["aqi"] == aqis[-1]
+
+
+def test_forecast_provider_failure_is_502(client, monkeypatch):
+    forecast._store.clear()
+
+    async def boom(*a, **k):
+        raise httpx.ConnectError("down")
+
+    monkeypatch.setattr(forecast, "get_forecast", boom)
+    assert client.get("/api/forecast", params={"state": "Delhi", "city": "Delhi"}).status_code == 502
+
+
+def test_cache_serves_stale_and_coalesces():
+    calls = 0
+
+    async def loader():
+        nonlocal calls
+        calls += 1
+        await asyncio.sleep(0.01)
+        return calls
+
+    async def run():
+        cache = SwrCache(loader, ttl=0.05, stale_ttl=5)
+        first = await asyncio.gather(*(cache.get() for _ in range(10)))
+        assert set(first) == {1} and calls == 1  # coalesced into one fetch
+        await asyncio.sleep(0.08)
+        assert await cache.get() == 1  # stale value served immediately
+        await asyncio.sleep(0.05)
+        assert await cache.get() == 2  # background refresh landed
+
+    asyncio.run(run())
+
+
+def test_feed_failure_with_no_data_is_503(monkeypatch):
+    async def fail():
+        raise httpx.ConnectError("no network")
+
+    main.snapshot_cache = SwrCache(fail, ttl=600, stale_ttl=3600)
+    with TestClient(main.app) as c:
+        assert c.get("/api/snapshot").status_code == 503
+
+
+def test_sample_records_shape():
+    rows = sample_records()
+    assert rows and {"state", "city", "station", "pollutant_id", "pollutant_avg", "last_update"} <= rows[0].keys()
+
+
+# ---- live CPCB path (HTTP mocked: the real feed needs a personal API key) ----
+
+def _cpcb_rows(n, state="Delhi", city="Delhi"):
+    return [
+        {"state": state, "city": city, "station": f"S{i}", "last_update": "18-12-2026 10:00:00",
+         "pollutant_id": pid, "pollutant_avg": val, "latitude": "28.6", "longitude": "77.2"}
+        for i in range(n) for pid, val in (("PM2.5", "90"), ("PM10", "150"), ("NO2", "50"), ("CO", "1.2"))
+    ]
+
+
+def test_fetch_records_paginates_until_short_page(monkeypatch):
+    pages = {0: _cpcb_rows(250)[:1000], 1000: _cpcb_rows(5)}  # first page is "full" (1000), second short
+    full = _cpcb_rows(250)  # 1000 rows
+    seen = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        assert request.url.params["api-key"] == "k" and request.url.params["format"] == "json"
+        offset = int(request.url.params["offset"])
+        seen.append(offset)
+        return httpx.Response(200, json={"records": full if offset == 0 else _cpcb_rows(5)})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(cpcb.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    rows = asyncio.run(cpcb.fetch_records("k"))
+    assert seen == [0, 1000] and len(rows) == 1000 + 20
+
+
+def test_load_snapshot_live_uses_feed_coordinates(monkeypatch):
+    monkeypatch.setenv("DATA_GOV_API_KEY", "k")
+
+    async def fake_fetch(key):
+        assert key == "k"
+        return _cpcb_rows(3)
+
+    async def no_geo(cities):  # must not hit the network when coordinates come from the feed
+        return None
+
+    monkeypatch.setattr(cpcb, "fetch_records", fake_fetch)
+    monkeypatch.setattr(cpcb.geo, "resolve_many", no_geo)
+    snap = asyncio.run(cpcb.load_snapshot())
+    assert snap["source"] == "cpcb"
+    city = snap["cities"][0]
+    assert city["station_count"] == 3 and city["aqi"] is not None
+    assert round(city["lat"], 1) == 28.6
+
+
+def test_load_snapshot_empty_feed_raises(monkeypatch):
+    monkeypatch.setenv("DATA_GOV_API_KEY", "k")
+
+    async def empty(key):
+        return []
+
+    monkeypatch.setattr(cpcb, "fetch_records", empty)
+    with pytest.raises(RuntimeError):
+        asyncio.run(cpcb.load_snapshot())
+
+
+def test_bad_key_is_503_not_500(monkeypatch):
+    monkeypatch.setenv("DATA_GOV_API_KEY", "bad")
+
+    async def unauthorized(key):
+        raise httpx.HTTPStatusError("403", request=httpx.Request("GET", "http://x"), response=httpx.Response(403))
+
+    monkeypatch.setattr(cpcb, "fetch_records", unauthorized)
+    main.snapshot_cache = SwrCache(cpcb.load_snapshot, ttl=600, stale_ttl=3600)
+    with TestClient(main.app) as c:
+        r = c.get("/api/snapshot")
+        assert r.status_code == 503 and "unavailable" in r.json()["detail"]

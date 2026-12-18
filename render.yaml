@@ -1,0 +1,13 @@
+# One-click deploy: Render dashboard -> New -> Blueprint -> pick this repo.
+services:
+  - type: web
+    name: airsense
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/health
+    autoDeploy: true
+    envVars:
+      - key: DATA_GOV_API_KEY
+        sync: false   # paste your data.gov.in key in the Render dashboard
+      - key: REFRESH_SECONDS
+        value: "600"

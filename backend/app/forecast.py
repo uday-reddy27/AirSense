@@ -1,0 +1,72 @@
+"""48h history + 48h forecast per city from Open-Meteo's free air-quality API
+(CAMS model, no API key). Pollutants are converted to the Indian AQI scale
+with the same CPCB breakpoints used for live data."""
+
+from __future__ import annotations
+
+import time
+
+import httpx
+
+from .aqi import compute_aqi, category
+
+URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
+HOURLY = "pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,carbon_monoxide,ozone"
+_TTL = 3600
+_store: dict[tuple[float, float], tuple[float, dict]] = {}
+
+
+def build_series(payload: dict) -> list[dict]:
+    h = payload.get("hourly") or {}
+    times = h.get("time") or []
+    series = []
+    for i, t in enumerate(times):
+        def at(name):
+            col = h.get(name) or []
+            return col[i] if i < len(col) else None
+
+        readings = {
+            "PM2.5": at("pm2_5"), "PM10": at("pm10"), "NO2": at("nitrogen_dioxide"),
+            "SO2": at("sulphur_dioxide"), "OZONE": at("ozone"),
+        }
+        co = at("carbon_monoxide")
+        if co is not None:
+            readings["CO"] = co / 1000.0  # ug/m3 -> mg/m3
+        result = compute_aqi({k: v for k, v in readings.items() if v is not None})
+        series.append(
+            {
+                "t": t,
+                "aqi": result["aqi"] if result else None,
+                "pm25": readings["PM2.5"],
+                "pm10": readings["PM10"],
+            }
+        )
+    return series
+
+
+async def get_forecast(lat: float, lon: float) -> dict:
+    key = (round(lat, 2), round(lon, 2))
+    hit = _store.get(key)
+    if hit and time.monotonic() - hit[0] < _TTL:
+        return hit[1]
+    async with httpx.AsyncClient(timeout=15) as client:
+        r = await client.get(
+            URL,
+            params={
+                "latitude": lat, "longitude": lon, "hourly": HOURLY,
+                "past_days": 2, "forecast_days": 2, "timezone": "Asia/Kolkata",
+            },
+        )
+        r.raise_for_status()
+        series = build_series(r.json())
+    valid = [p for p in series if p["aqi"] is not None]
+    peak = max(valid, key=lambda p: p["aqi"], default=None)
+    out = {
+        "model": "Open-Meteo CAMS (modelled, not station data)",
+        "series": series,
+        "peak": {**peak, **category(peak["aqi"])} if peak else None,
+    }
+    if len(_store) > 500:
+        _store.clear()
+    _store[key] = (time.monotonic(), out)
+    return out
