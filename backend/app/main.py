@@ -1,470 +1,125 @@
+"""AirSense API: live CPCB AQI for India plus a 48h forecast, served with the UI."""
 
-from contextlib import asynccontextmanager
+from __future__ import annotations
 
-from datetime import (
-    datetime,
-    timedelta,
-    timezone
-)
-
+import asyncio
 import os
-import joblib
-import numpy as np
-import pandas as pd
+from contextlib import asynccontextmanager
+from pathlib import Path
 
-from fastapi import (
-    FastAPI,
-    HTTPException,
-    Query
-)
-
+import httpx
+from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.middleware.gzip import GZipMiddleware
+from fastapi.responses import FileResponse, JSONResponse
 
-from starlette.concurrency import run_in_threadpool
+from . import cpcb, forecast
+from .cache import SwrCache
 
-from sqlalchemy import text
+REFRESH_SECONDS = int(os.getenv("REFRESH_SECONDS", "600"))
+STATIC_DIR = Path(os.getenv("STATIC_DIR", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
 
-from . import database as db
-
-from .model import (
-    MODEL_PATH,
-    FEATURES,
-    category,
-    train,
-    CITIES
-)
-
-from .schemas import ManualPrediction
-
-from .weather import (
-    get_observation,
-    MODE
-)
-
-from .temporal import (
-    router as temporal_router,
-    resolve_city
-)
-
-from .forecast_store import forecast_history
-
-from .monitoring import (
-    router as monitoring_router
-)
-
-from .analytics import router as analytics_router
-
-from .operations import (
-    router as operations_router,
-    get_or_generate
-)
-
-from .security import install_security
+snapshot_cache: SwrCache[dict] = SwrCache(cpcb.load_snapshot, ttl=REFRESH_SECONDS, stale_ttl=6 * 3600)
 
 
-# ==================================================
-# 1. APPLICATION STARTUP AND SHUTDOWN
-# ==================================================
+async def _refresher() -> None:
+    """Keep the snapshot warm so user requests never wait on CPCB."""
+    while True:
+        await snapshot_cache.warm()
+        await asyncio.sleep(REFRESH_SECONDS)
+
 
 @asynccontextmanager
-async def lifespan(app):
-
-    # Initialize all database tables.
-
-    db.Base.metadata.create_all(
-        db.engine
-    )
-
-    # Preserve the original manual model.
-
-    if not MODEL_PATH.exists():
-
-        if os.getenv(
-
-            "AUTO_TRAIN_DEMO",
-            "true"
-
-        ).lower() != "true":
-
-            raise RuntimeError(
-                "Original model file is missing"
-            )
-
-        train()
-
-    app.state.bundle = joblib.load(
-        MODEL_PATH
-    )
-
-    # Validate original model schema.
-
-    if (
-        app.state.bundle["info"]["features"]
-        != FEATURES
-    ):
-
-        raise RuntimeError(
-            "Original model feature schema mismatch"
-        )
-
+async def lifespan(_: FastAPI):
+    task = asyncio.create_task(_refresher())
     try:
-
         yield
-
     finally:
-
-        db.engine.dispose()
-
-
-# ==================================================
-# 2. FASTAPI APPLICATION
-# ==================================================
-
-app = FastAPI(
-
-    title="AirSense AQI API",
-
-    version="1.1.0",
-
-    lifespan=lifespan
-)
+        task.cancel()
 
 
-# Register all application routers.
-
-app.include_router(
-    temporal_router
-)
-
-app.include_router(
-    monitoring_router
-)
-
-app.include_router(analytics_router)
-
-
-# ==================================================
-# 3. CORS CONFIGURATION
-# ==================================================
-
+app = FastAPI(title="AirSense API", version="2.0.0", lifespan=lifespan, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
+app.add_middleware(GZipMiddleware, minimum_size=800)
 app.add_middleware(
-
     CORSMiddleware,
-
-    allow_origins=os.getenv(
-
-        "CORS_ORIGINS",
-
-        "http://localhost:5173,"
-        "http://127.0.0.1:5173"
-
-    ).split(","),
-
-    allow_methods=[
-        "GET",
-        "POST"
-    ],
-
-    allow_headers=[
-        "Content-Type"
-    ]
+    allow_origins=[o for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o],
+    allow_methods=["GET"],
+    allow_headers=["*"],
 )
 
 
-# ==================================================
-# 4. ORIGINAL TEN-INPUT MODEL
-# ==================================================
-
-def infer(
-    city,
-    measurements,
-    source,
-    as_of
-):
-
-    bundle = app.state.bundle
-
-    inputs = pd.DataFrame(
-        [measurements],
-        columns=FEATURES
-    )
-
-    prediction = bundle["model"].predict(
-        inputs
-    )[0]
-
-    value = int(
-        np.rint(
-            np.clip(
-                prediction,
-                0,
-                500
-            )
-        )
-    )
-
-    return db.save({
-
-        "city": city,
-
-        "measurements": measurements,
-
-        "source": source,
-
-        "model_source": (
-            bundle["info"]["training_source"]
-        ),
-
-        "created_at": datetime.now(
-            timezone.utc
-        ),
-
-        "target_at": (
-            as_of + timedelta(hours=24)
-        ),
-
-        "aqi": value,
-
-        "category": category(value)
-    })
+@app.middleware("http")
+async def headers(request: Request, call_next):
+    response = await call_next(request)
+    response.headers.setdefault("X-Content-Type-Options", "nosniff")
+    response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
+    path = request.url.path
+    if path.startswith("/assets/"):
+        response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
+    elif path.startswith("/api/"):
+        response.headers.setdefault("Cache-Control", "no-cache")
+    return response
 
 
-# ==================================================
-# 5. BACKEND HEALTH CHECK
-# ==================================================
+async def current() -> dict:
+    try:
+        return await snapshot_cache.get()
+    except (httpx.HTTPError, RuntimeError, ValueError) as exc:
+        raise HTTPException(503, f"Air quality feed is temporarily unavailable ({type(exc).__name__})") from None
+
+
+def _find_city(snap: dict, state: str, city: str) -> dict:
+    for c in snap["cities"]:
+        if c["state"].lower() == state.lower() and c["city"].lower() == city.lower():
+            return c
+    raise HTTPException(404, "City not found")
+
 
 @app.get("/api/health")
-def health():
-
-    with db.engine.connect() as connection:
-
-        connection.execute(
-            text("SELECT 1")
-        )
-
-    return {
-
-        "status": "ok",
-
-        "data_mode": MODE,
-
-        "model_source": (
-            app.state.bundle["info"]["training_source"]
-        ),
-
-        "database_backend": db.engine.dialect.name
-    }
-
-
-# ==================================================
-# 6. ORIGINAL MODEL INFORMATION
-# ==================================================
-
-@app.get("/api/model")
-def model_info():
-
-    return app.state.bundle["info"]
-
-
-# ==================================================
-# 7. SUPPORTED CITIES
-# ==================================================
-
-@app.get("/api/cities")
-def cities():
-
-    return {
-
-        "cities": list(CITIES),
-
-        "mode": MODE
-    }
-
-
-# ==================================================
-# 8. LEGACY MONITORING API
-# ==================================================
-
-@app.post("/api/monitor")
-async def monitor(
-
-    city: str = Query(
-        "Hyderabad",
-        min_length=1,
-        max_length=100
-    )
-
-):
-
-    observation = await get_observation(
-        city.strip()
-    )
-
-    record = await run_in_threadpool(
-
-        infer,
-
-        observation["city"],
-
-        observation["measurements"],
-
-        observation["source"],
-
-        datetime.fromisoformat(
-            observation["observed_at"]
-        )
-    )
-
-    return {
-
-        **observation,
-
-        "prediction": record
-    }
-
-
-# ==================================================
-# 9. LIVE ENVIRONMENTAL OBSERVATIONS
-# ==================================================
-
-@app.get("/api/observations")
-async def observations(
-
-    city: str = Query(
-        "Hyderabad",
-        min_length=1,
-        max_length=100
-    )
-
-):
-
-    return await get_observation(
-        city.strip()
-    )
-
-
-# ==================================================
-# 10. MANUAL AQI PREDICTION
-# ==================================================
-
-@app.post("/api/predict")
-def predict(payload: ManualPrediction):
-
-    if not payload.city.strip():
-
-        raise HTTPException(
-            status_code=422,
-            detail="City cannot be blank"
-        )
-
-    return infer(
-
-        payload.city.strip(),
-
-        payload.measurements.model_dump(),
-
-        "manual",
-
-        datetime.now(timezone.utc)
-    )
-
-
-# ==================================================
-# 11. ORIGINAL PREDICTION HISTORY
-# ==================================================
-
-@app.get("/api/history")
-def history(
-
-    city: str | None = Query(
-        None,
-        max_length=150
-    ),
-
-    limit: int = Query(
-        50,
-        ge=1,
-        le=200
-    )
-
-):
-
-    return {
-        "items": db.history(
-            city,
-            limit
-        )
-    }
-
-
-# ==================================================
-# 12. GENERATE AND SAVE ADVANCED FORECAST
-# ==================================================
-
-@app.post("/api/temporal/run")
-def run_temporal(
-
-    city: str = Query(
-        "Hyderabad",
-        min_length=1,
-        max_length=100
-    )
-
-):
-
-    if MODE != "live":
-
-        raise HTTPException(
-
-            status_code=503,
-
-            detail=(
-                "Temporal forecasting requires "
-                "live data mode"
-            )
-        )
-
-    return get_or_generate(city)
-
-
-# ==================================================
-# 13. ADVANCED FORECAST HISTORY
-# ==================================================
-
-@app.get("/api/temporal/history")
-def temporal_history(
-
-    city: str | None = Query(
-        None,
-        max_length=100
-    ),
-
-    limit: int = Query(
-        50,
-        ge=1,
-        le=200
-    )
-
-):
-
-    canonical_city = (
-
-        resolve_city(city)
-
-        if city
-
-        else None
-    )
-
-    return {
-
-        "items": forecast_history(
-            canonical_city,
-            limit
-        )
-    }
-
-
-# AIRSENSE_PHASE10_INSTALLED
-app.include_router(operations_router)
-install_security(app)
+async def health():
+    return {"status": "ok", "snapshot_age_s": snapshot_cache.age, "live": bool(os.getenv("DATA_GOV_API_KEY"))}
+
+
+@app.get("/api/snapshot")
+async def get_snapshot(request: Request):
+    """National overview plus every city (no per-station detail)."""
+    snap = await current()
+    etag = f'W/"{snap["fetched_at"]}"'
+    if request.headers.get("if-none-match") == etag:
+        return Response(status_code=304, headers={"ETag": etag})
+    body = {k: snap[k] for k in ("source", "fetched_at", "national", "cities")}
+    return JSONResponse(body, headers={"ETag": etag})
+
+
+@app.get("/api/city")
+async def get_city(state: str = Query(max_length=80), city: str = Query(max_length=80)):
+    snap = await current()
+    c = _find_city(snap, state, city)
+    stations = [s for s in snap["stations"] if s["state"] == c["state"] and s["city"] == c["city"]]
+    return {"city": c, "stations": stations, "source": snap["source"]}
+
+
+@app.get("/api/forecast")
+async def get_forecast(state: str = Query(max_length=80), city: str = Query(max_length=80)):
+    snap = await current()
+    c = _find_city(snap, state, city)
+    if c["lat"] is None:
+        raise HTTPException(404, "No coordinates for this city yet")
+    try:
+        return await forecast.get_forecast(c["lat"], c["lon"])
+    except (httpx.HTTPError, ValueError):
+        raise HTTPException(502, "Forecast provider is temporarily unavailable") from None
+
+
+# ---- Frontend (single-container deploy) -------------------------------------
+
+if STATIC_DIR.exists():
+
+    @app.get("/{path:path}", include_in_schema=False)
+    async def spa(path: str):
+        if path.startswith("api/"):
+            raise HTTPException(404)
+        target = (STATIC_DIR / path).resolve()
+        if path and target.is_file() and STATIC_DIR.resolve() in target.parents:
+            return FileResponse(target)
+        return FileResponse(STATIC_DIR / "index.html", headers={"Cache-Control": "no-cache"})

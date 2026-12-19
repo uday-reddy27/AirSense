@@ -1,0 +1,8 @@
+.git
+.github
+**/node_modules
+**/__pycache__
+frontend/dist
+backend/tests
+.env*
+*.md

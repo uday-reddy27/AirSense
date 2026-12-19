@@ -1,0 +1,120 @@
+import { useEffect, useState } from "react";
+import { X, TrendingUp, TrendingDown, Minus, MapPin } from "lucide-react";
+import Gauge from "./Gauge";
+import Chart from "./Chart";
+import { api, band, ink, timeAgo } from "../lib";
+
+const LIMITS = { "PM2.5": 60, PM10: 100, "NO₂": 80, "SO₂": 80, CO: 2, "O₃": 100, "NH₃": 400 };
+const UNITS = { CO: "mg/m³" };
+
+function Pollutants({ values }) {
+  const rows = Object.entries(values || {});
+  if (!rows.length) return <p className="muted">No pollutant readings.</p>;
+  return (
+    <div className="poll">
+      {rows.map(([name, v]) => {
+        const ratio = v / (LIMITS[name] || 100);
+        return (
+          <div className="poll-row" key={name}>
+            <span className="poll-name">{name}</span>
+            <div className="poll-bar" title={`${Math.round(ratio * 100)}% of the CPCB 'satisfactory' limit`}>
+              <i style={{ width: `${Math.min(100, ratio * 60)}%`, background: ratio <= 1 ? "var(--good)" : ratio <= 2 ? "var(--mod)" : "var(--bad)" }} />
+            </div>
+            <span className="poll-val">{v}<small> {UNITS[name] || "µg/m³"}</small></span>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+function Outlook({ data }) {
+  if (!data?.series) return null;
+  const now = Date.now();
+  const future = data.series.filter((p) => new Date(p.t).getTime() > now && p.aqi != null);
+  const cur = [...data.series].reverse().find((p) => new Date(p.t).getTime() <= now && p.aqi != null);
+  if (!future.length || !cur) return null;
+  const next24 = future.slice(0, 24);
+  const avg = Math.round(next24.reduce((s, p) => s + p.aqi, 0) / next24.length);
+  const diff = avg - cur.aqi;
+  const Icon = Math.abs(diff) < 10 ? Minus : diff > 0 ? TrendingUp : TrendingDown;
+  const text = Math.abs(diff) < 10 ? "about the same" : diff > 0 ? "getting worse" : "improving";
+  return (
+    <div className="outlook">
+      <Icon size={18} aria-hidden />
+      <span>Next 24 h: <strong>{text}</strong> · avg AQI {avg} ({band(avg).label})</span>
+    </div>
+  );
+}
+
+export default function CityPanel({ city, onClose }) {
+  const [detail, setDetail] = useState(null);
+  const [fc, setFc] = useState({ loading: true });
+
+  useEffect(() => {
+    const ctl = new AbortController();
+    setDetail(null);
+    setFc({ loading: true });
+    api.city(city, ctl.signal).then(setDetail).catch(() => {});
+    api.forecast(city, ctl.signal).then((d) => setFc({ data: d })).catch((e) => e.name !== "AbortError" && setFc({ error: e.message }));
+    return () => ctl.abort();
+  }, [city.id, city.aqi]);
+
+  useEffect(() => {
+    const onKey = (e) => e.key === "Escape" && onClose();
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const b = band(city.aqi);
+  const stations = detail?.stations || [];
+
+  return (
+    <aside className="panel" style={{ "--accent": b.color }} aria-label={`Air quality details for ${city.city}`}>
+      <header className="panel-head">
+        <div>
+          <h2>{city.city}</h2>
+          <p className="muted"><MapPin size={13} aria-hidden /> {city.state} · {city.station_count} station{city.station_count === 1 ? "" : "s"} · {timeAgo(city.updated)}</p>
+        </div>
+        <button className="icon-btn" onClick={onClose} aria-label="Close details"><X size={18} /></button>
+      </header>
+
+      <div className="panel-hero">
+        <Gauge aqi={city.aqi} size={190} />
+        <div className="panel-hero-side">
+          <div className="chip" style={{ background: `${b.color}22`, color: ink(b.color) }}>{b.label}</div>
+          {city.dominant && <p className="muted">Main pollutant<br /><strong>{city.dominant}</strong></p>}
+        </div>
+      </div>
+      <p className="advice">{city.advice}</p>
+
+      <section>
+        <h3>Next 48 hours</h3>
+        {fc.loading && <div className="skeleton" style={{ height: 220 }} />}
+        {fc.error && <p className="muted">Forecast unavailable: {fc.error}</p>}
+        {fc.data && (<><Outlook data={fc.data} /><Chart series={fc.data.series} /><p className="fineprint">{fc.data.model}</p></>)}
+      </section>
+
+      <section>
+        <h3>Pollutants <span className="muted">· city average</span></h3>
+        <Pollutants values={city.pollutants} />
+      </section>
+
+      <section>
+        <h3>Monitoring stations</h3>
+        {!detail && <div className="skeleton" style={{ height: 120 }} />}
+        <ul className="stations">
+          {stations.map((s) => {
+            const sb = band(s.aqi);
+            return (
+              <li key={s.name}>
+                <span className="st-aqi" style={{ background: sb.color, color: s.aqi != null && s.aqi <= 200 ? "#0a0e1a" : "#fff" }}>{s.aqi ?? "–"}</span>
+                <span className="st-name">{s.name.replace(/,\s*[^,]+\s-\s*[^,-]+$/, "")}<small>{s.dominant ? `${s.dominant} · ` : ""}{timeAgo(s.updated)}</small></span>
+              </li>
+            );
+          })}
+        </ul>
+      </section>
+    </aside>
+  );
+}

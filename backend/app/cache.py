@@ -1,0 +1,59 @@
+"""Tiny async TTL cache with stale-while-revalidate and request coalescing."""
+
+from __future__ import annotations
+
+import asyncio
+import time
+from typing import Awaitable, Callable, Generic, TypeVar
+
+T = TypeVar("T")
+
+
+class SwrCache(Generic[T]):
+    """Serve fresh data inside ``ttl``; serve stale data (and refresh in the
+    background) until ``stale_ttl``; concurrent callers share one fetch."""
+
+    def __init__(self, loader: Callable[[], Awaitable[T]], ttl: float, stale_ttl: float):
+        self._loader = loader
+        self._ttl = ttl
+        self._stale_ttl = stale_ttl
+        self._value: T | None = None
+        self._stamp = 0.0
+        self._lock = asyncio.Lock()
+        self._bg: asyncio.Task | None = None
+
+    @property
+    def age(self) -> float | None:
+        return None if self._value is None else time.monotonic() - self._stamp
+
+    async def _refresh(self) -> T:
+        async with self._lock:
+            # Another caller may have refreshed while we waited for the lock.
+            if self._value is not None and time.monotonic() - self._stamp < self._ttl:
+                return self._value
+            value = await self._loader()
+            self._value, self._stamp = value, time.monotonic()
+            return value
+
+    async def _background(self) -> None:
+        try:
+            await self._refresh()
+        except Exception:  # keep serving stale data
+            pass
+
+    async def get(self) -> T:
+        age = self.age
+        if self._value is not None and age is not None:
+            if age < self._ttl:
+                return self._value
+            if age < self._stale_ttl:
+                if self._bg is None or self._bg.done():
+                    self._bg = asyncio.create_task(self._background())
+                return self._value
+        return await self._refresh()
+
+    async def warm(self) -> None:
+        try:
+            await self._refresh()
+        except Exception:
+            pass

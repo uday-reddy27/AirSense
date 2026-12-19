@@ -1,0 +1,162 @@
+import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
+import { Moon, Sun, Search as SearchIcon, Radio, AlertTriangle, Wind } from "lucide-react";
+import Gauge from "./components/Gauge";
+import Rankings from "./components/Rankings";
+import CityPanel from "./components/CityPanel";
+import Search from "./components/Search";
+import { SCALE, band, cityKey, ink, timeAgo, useSnapshot } from "./lib";
+
+const IndiaMap = lazy(() => import("./components/IndiaMap"));
+
+function readHash() {
+  const m = decodeURIComponent(location.hash).match(/^#\/(.+?)\/(.+)$/);
+  return m ? `${m[1]}/${m[2]}` : null;
+}
+
+function useTheme() {
+  const [theme, setTheme] = useState(document.documentElement.dataset.theme || "dark");
+  useEffect(() => {
+    document.documentElement.dataset.theme = theme;
+    try { localStorage.setItem("airsense-theme", theme); } catch { /* private mode */ }
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0a0e1a" : "#f4f6fb");
+  }, [theme]);
+  return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];
+}
+
+function Stat({ label, value, sub, color }) {
+  return (
+    <div className="stat">
+      <span className="stat-label">{label}</span>
+      <strong className="stat-value" style={color ? { color: ink(color) } : undefined}>{value}</strong>
+      {sub && <span className="stat-sub">{sub}</span>}
+    </div>
+  );
+}
+
+export default function App() {
+  const { data, error, loading, lastCheck } = useSnapshot(60000);
+  const [theme, toggleTheme] = useTheme();
+  const [selKey, setSelKey] = useState(readHash);
+  const [searchOpen, setSearchOpen] = useState(false);
+  const [, force] = useState(0);
+
+  // Re-render every 30 s so "x min ago" labels stay honest between polls.
+  useEffect(() => { const id = setInterval(() => force((n) => n + 1), 30000); return () => clearInterval(id); }, []);
+
+  useEffect(() => {
+    const onHash = () => setSelKey(readHash());
+    window.addEventListener("hashchange", onHash);
+    const onKey = (e) => {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearchOpen(true); }
+      else if (e.key === "/" && !/input|textarea/i.test(document.activeElement?.tagName)) { e.preventDefault(); setSearchOpen(true); }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => { window.removeEventListener("hashchange", onHash); window.removeEventListener("keydown", onKey); };
+  }, []);
+
+  const cities = data?.cities ?? [];
+  const selected = useMemo(() => cities.find((c) => cityKey(c) === selKey) || null, [cities, selKey]);
+
+  const select = useCallback((c) => { location.hash = `#/${encodeURIComponent(c.state)}/${encodeURIComponent(c.city)}`; }, []);
+  const close = useCallback(() => { history.pushState("", document.title, location.pathname + location.search); setSelKey(null); }, []);
+
+  const accent = band(selected ? selected.aqi : data?.national.aqi).color;
+  useEffect(() => { document.documentElement.style.setProperty("--accent", accent); }, [accent]);
+
+  const scored = cities.filter((c) => c.aqi != null);
+  const worst = scored[0];
+  const best = scored.length ? scored[scored.length - 1] : null;
+  const dist = SCALE.map((s, i) => {
+    const lo = i === 0 ? -1 : SCALE[i - 1].max;
+    return { ...s, n: scored.filter((c) => c.aqi > lo && c.aqi <= s.max).length };
+  });
+
+  return (
+    <div className="app">
+      <div className="ambient" aria-hidden />
+      <header className="top">
+        <a className="brand" href="#/" onClick={close}>
+          <span className="logo"><Wind size={18} /></span>
+          <span>AirSense</span>
+        </a>
+        <button className="search-btn" onClick={() => setSearchOpen(true)} aria-label="Search cities">
+          <SearchIcon size={16} aria-hidden />
+          <span>Search any city</span>
+          <kbd>⌘K</kbd>
+        </button>
+        <div className="top-right">
+          {data && (
+            <span className="live" title={`Checked ${timeAgo(new Date(lastCheck).toISOString())}`}>
+              <Radio size={14} aria-hidden /> {data.source === "sample" ? "Sample" : "Live"}
+            </span>
+          )}
+          <button className="icon-btn" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
+            {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
+          </button>
+        </div>
+      </header>
+
+      {data?.source === "sample" && (
+        <div className="banner" role="status">
+          <AlertTriangle size={16} aria-hidden />
+          <span><strong>Sample data.</strong> Set <code>DATA_GOV_API_KEY</code> on the server to show live CPCB readings.</span>
+        </div>
+      )}
+      {error && (
+        <div className="banner err" role="alert">
+          <AlertTriangle size={16} aria-hidden />
+          <span>{data ? "Showing the last data we received. " : ""}{error}</span>
+        </div>
+      )}
+
+      <main>
+        <section className="hero">
+          <div className="card hero-main">
+            <div className="hero-copy">
+              <p className="eyebrow">India · national average</p>
+              <h1>{data ? <>Air quality is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span> right now</> : "Checking the air…"}</h1>
+              <p className="muted">{data ? `Across ${data.national.cities} cities and ${data.national.stations} CPCB stations. Updated ${timeAgo(scored.length ? scored.map((c) => c.updated).filter(Boolean).sort().pop() : data.fetched_at)}.` : "Loading live readings from CPCB."}</p>
+              {data && <p className="advice" style={{ borderLeftColor: band(data.national.aqi).color }}>{data.national.advice}</p>}
+            </div>
+            {loading ? <div className="skeleton round" style={{ width: 240, height: 240 }} /> : <Gauge aqi={data?.national.aqi} />}
+          </div>
+
+          <div className="card hero-side">
+            <div className="stats">
+              <Stat label="Most polluted" value={worst ? worst.city : "–"} sub={worst ? `AQI ${worst.aqi}` : ""} color={worst && band(worst.aqi).color} />
+              <Stat label="Cleanest" value={best ? best.city : "–"} sub={best ? `AQI ${best.aqi}` : ""} color={best && band(best.aqi).color} />
+            </div>
+            <div className="dist" role="img" aria-label="Number of cities in each AQI category">
+              <div className="dist-bar">
+                {dist.map((d) => d.n > 0 && <i key={d.label} style={{ flex: d.n, background: d.color }} title={`${d.label}: ${d.n}`} />)}
+              </div>
+              <ul className="legend">
+                {dist.map((d) => (<li key={d.label}><i style={{ background: d.color }} />{d.label}<b>{d.n}</b></li>))}
+              </ul>
+            </div>
+          </div>
+        </section>
+
+        <section className="workspace">
+          <div className="map-card card">
+            <Suspense fallback={<div className="skeleton fill" />}>
+              {loading && !data ? <div className="skeleton fill" /> : <IndiaMap cities={cities} selected={selKey} onSelect={select} theme={theme} />}
+            </Suspense>
+            {selected && <CityPanel key={selected.id} city={selected} onClose={close} />}
+          </div>
+          {loading && !data ? <div className="card skeleton" style={{ minHeight: 420 }} /> : <Rankings cities={cities} selected={selKey} onSelect={select} />}
+        </section>
+      </main>
+
+      <footer className="foot">
+        <p>
+          Readings: <a href="https://www.data.gov.in/resource/real-time-air-quality-index-various-locations" target="_blank" rel="noreferrer">CPCB via data.gov.in</a> (Government Open Data License – India).
+          Forecast: <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noreferrer">Open-Meteo</a> CAMS model. Map © OpenStreetMap, CARTO.
+        </p>
+        <p>AQI here is an instant estimate on the India National AQI scale from hourly values. The official CPCB bulletin uses 24-hour averages, so numbers can differ. Not for medical or emergency decisions.</p>
+      </footer>
+
+      <Search open={searchOpen} onClose={() => setSearchOpen(false)} cities={cities} onPick={select} />
+    </div>
+  );
+}
