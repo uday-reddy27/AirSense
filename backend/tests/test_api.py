@@ -391,3 +391,40 @@ def test_state_underscores_are_normalised():
     rows = [{"state": "Andhra_Pradesh", "city": "X", "station": "S", "last_update": "01-01-2026 10:00:00",
              "pollutant_id": p, "pollutant_avg": "50"} for p in ("PM2.5", "PM10", "NO2")]
     assert cpcb.build_snapshot(rows)["cities"][0]["state"] == "Andhra Pradesh"
+
+
+# ---- probe diagnostics --------------------------------------------------------
+
+def test_notice_includes_probe_result(monkeypatch):
+    monkeypatch.setenv("DATA_GOV_API_KEY", "k")
+
+    async def boom(key):
+        raise httpx.ReadTimeout("slow")
+
+    async def probe_fail(key):
+        return "test request failed after 15s: ConnectTimeout"
+
+    monkeypatch.setattr(cpcb, "fetch_records", boom)
+    monkeypatch.setattr(cpcb, "probe", probe_fail)
+    _mock_meteo(monkeypatch)
+    snap = asyncio.run(cpcb.load_snapshot())
+    assert "ReadTimeout" in snap["notice"] and "test request failed after 15s: ConnectTimeout" in snap["notice"]
+
+
+def test_probe_reports_latency_and_total(monkeypatch, real_probe):
+    calls = []
+
+    def handler(request):
+        calls.append(dict(request.url.params))
+        return httpx.Response(200, json={"total": 3123, "records": []})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(cpcb.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    out = asyncio.run(real_probe("k"))
+    assert "answered" in out and "3123" in out and calls[0]["limit"] == "1"
+
+
+def test_probe_reports_rejected_key(monkeypatch, real_probe):
+    real = httpx.AsyncClient
+    monkeypatch.setattr(cpcb.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(lambda r: httpx.Response(403)), **kw))
+    assert "API key rejected" in asyncio.run(real_probe("bad"))
