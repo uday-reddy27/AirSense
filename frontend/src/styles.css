@@ -65,7 +65,7 @@ kbd { font: 11px var(--font); padding: 2px 6px; border-radius: 6px; background: 
     radial-gradient(700px 420px at 95% 0%, color-mix(in srgb, var(--accent) 10%, transparent), transparent 70%);
   transition: background 0.8s var(--ease);
 }
-.app > *:not(.ambient) { position: relative; z-index: 1; }
+.app > *:not(.ambient):not(.overlay) { position: relative; z-index: 1; }  /* overlay must stay position: fixed */
 
 /* ───────── Header ───────── */
 .top { display: flex; align-items: center; gap: 16px; padding: 18px 0; }

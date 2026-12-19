@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
 
@@ -187,6 +188,20 @@ def build_snapshot(records: list[dict], source: str = "cpcb", notice: str | None
     }
 
 
+async def probe(api_key: str) -> str:
+    """One-row test request, run alongside the real fetch, so that a failure
+    can say whether CPCB is unreachable, slow, or rejecting the key."""
+    t0 = time.monotonic()
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0)) as client:
+            r = await client.get(RESOURCE_URL, params={"api-key": api_key, "format": "json", "limit": 1})
+            r.raise_for_status()
+            total = r.json().get("total")
+        return "test request answered in %.1fs (feed reports %s rows)" % (time.monotonic() - t0, total)
+    except Exception as exc:
+        return "test request failed after %.0fs: %s" % (time.monotonic() - t0, describe(exc))
+
+
 def describe(exc: BaseException) -> str:
     if isinstance(exc, httpx.HTTPStatusError):
         code = exc.response.status_code
@@ -204,14 +219,20 @@ async def load_snapshot() -> dict:
         from .sample import sample_records
 
         return build_snapshot(sample_records(), source="sample")
+    probing = asyncio.create_task(probe(key))
     try:
         records = await asyncio.wait_for(fetch_records(key), CPCB_DEADLINE)
         if not records:
             raise RuntimeError("CPCB feed returned no records")
         await geo.resolve_many(sorted({str(r.get("city", "")).strip() for r in records if r.get("city")}))
+        probing.cancel()
         return build_snapshot(records)
     except Exception as exc:  # incl. timeouts: degrade instead of showing nothing
-        reason = describe(exc)
+        try:
+            detail = await asyncio.wait_for(probing, 16)
+        except BaseException:
+            detail = "test request did not finish"
+        reason = "%s; %s" % (describe(exc), detail)
         log.warning("CPCB unavailable (%s); using modelled fallback", reason)
     from .modelled import fetch_modelled
 
