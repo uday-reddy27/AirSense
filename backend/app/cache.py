@@ -3,11 +3,13 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import time
 from typing import Awaitable, Callable, Generic, TypeVar
 
 T = TypeVar("T")
 FAIL_BACKOFF = 20.0  # seconds
+log = logging.getLogger("airsense")
 
 
 class SwrCache(Generic[T]):
@@ -26,6 +28,10 @@ class SwrCache(Generic[T]):
         self._fail: Exception | None = None
 
     @property
+    def last_error(self) -> str | None:
+        return f"{type(self._fail).__name__}: {self._fail}" if self._fail else None
+
+    @property
     def age(self) -> float | None:
         return None if self._value is None else time.monotonic() - self._stamp
 
@@ -40,6 +46,7 @@ class SwrCache(Generic[T]):
                 value = await self._loader()
             except Exception as exc:
                 self._fail, self._fail_at = exc, time.monotonic()
+                log.warning("data refresh failed: %s: %s", type(exc).__name__, exc)
                 raise
             self._fail = None
             self._value, self._stamp = value, time.monotonic()
