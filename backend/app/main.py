@@ -25,8 +25,11 @@ snapshot_cache: SwrCache[dict] = SwrCache(cpcb.load_snapshot, ttl=REFRESH_SECOND
 async def _refresher() -> None:
     """Keep the snapshot warm so user requests never wait on CPCB."""
     while True:
-        await snapshot_cache.warm()
-        await asyncio.sleep(REFRESH_SECONDS if snapshot_cache.age is not None else 30)
+        await snapshot_cache.warm(force=True)
+        snap = snapshot_cache.value
+        # While we only have fallback data, keep re-trying the real CPCB feed sooner.
+        done = snap is not None and snap.get("source") in ("cpcb", "sample")
+        await asyncio.sleep(REFRESH_SECONDS if done else (120 if snap else 30))
 
 
 @asynccontextmanager
@@ -90,6 +93,8 @@ async def health():
         "snapshot_age_s": snapshot_cache.age,
         "live": bool(os.getenv("DATA_GOV_API_KEY")),
         "last_error": snapshot_cache.last_error,
+        "source": (snapshot_cache.value or {}).get("source"),
+        "notice": (snapshot_cache.value or {}).get("notice"),
     }
 
 
@@ -100,7 +105,7 @@ async def get_snapshot(request: Request):
     etag = f'W/"{snap["fetched_at"]}"'
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag})
-    body = {k: snap[k] for k in ("source", "fetched_at", "national", "cities")}
+    body = {k: snap[k] for k in ("source", "notice", "fetched_at", "national", "cities")}
     return JSONResponse(body, headers={"ETag": etag})
 
 

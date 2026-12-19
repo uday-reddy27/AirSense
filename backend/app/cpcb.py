@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
@@ -14,6 +15,8 @@ from .aqi import DISPLAY, canonical, category, compute_aqi
 
 RESOURCE_URL = "https://api.data.gov.in/resource/3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69"
 IST = timezone(timedelta(hours=5, minutes=30))
+log = logging.getLogger("airsense")
+CPCB_DEADLINE = float(os.getenv("CPCB_DEADLINE", "45"))  # seconds before falling back
 PAGE = 1000
 MAX_PAGES = 20  # hard stop so a misbehaving API cannot loop forever
 
@@ -91,7 +94,7 @@ async def fetch_records(api_key: str) -> list[dict]:
     return records
 
 
-def build_snapshot(records: list[dict], source: str = "cpcb") -> dict:
+def build_snapshot(records: list[dict], source: str = "cpcb", notice: str | None = None) -> dict:
     """Group raw pollutant rows into stations, then roll stations up to cities."""
     grouped: dict[tuple[str, str, str], dict] = {}
     for rec in records:
@@ -99,7 +102,7 @@ def build_snapshot(records: list[dict], source: str = "cpcb") -> dict:
         value = parse_value(rec.get("pollutant_avg"))
         if pollutant is None or value is None:
             continue
-        key = (str(rec.get("state", "")).strip(), str(rec.get("city", "")).strip(), str(rec.get("station", "")).strip())
+        key = (str(rec.get("state", "")).replace("_", " ").strip(), str(rec.get("city", "")).strip(), str(rec.get("station", "")).strip())
         if not key[1]:
             continue
         st = grouped.setdefault(key, {"readings": {}, "updated": None, "lat": None, "lon": None})
@@ -176,6 +179,7 @@ def build_snapshot(records: list[dict], source: str = "cpcb") -> dict:
 
     return {
         "source": source,
+        "notice": notice,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "national": {"aqi": national, "cities": len(cities), "stations": len(stations), **category(national)},
         "cities": cities,
@@ -183,16 +187,32 @@ def build_snapshot(records: list[dict], source: str = "cpcb") -> dict:
     }
 
 
+def describe(exc: BaseException) -> str:
+    if isinstance(exc, httpx.HTTPStatusError):
+        code = exc.response.status_code
+        return "API key rejected, HTTP %d" % code if code in (401, 403) else "HTTP %d" % code
+    if isinstance(exc, asyncio.TimeoutError):
+        return "no complete response within %ds" % CPCB_DEADLINE
+    return type(exc).__name__ + (": " + str(exc) if str(exc) else "")
+
+
 async def load_snapshot() -> dict:
-    """Live CPCB snapshot, or a clearly-labelled sample when no API key is set."""
+    """Live CPCB snapshot. If CPCB cannot be reached in time, fall back to
+    clearly-labelled modelled estimates; with no API key, labelled sample data."""
     key = os.getenv("DATA_GOV_API_KEY", "").strip()
     if not key:
         from .sample import sample_records
 
-        snap = build_snapshot(sample_records(), source="sample")
-        return snap
-    records = await fetch_records(key)
-    if not records:
-        raise RuntimeError("CPCB feed returned no records")
-    await geo.resolve_many(sorted({str(r.get("city", "")).strip() for r in records if r.get("city")}))
-    return build_snapshot(records)
+        return build_snapshot(sample_records(), source="sample")
+    try:
+        records = await asyncio.wait_for(fetch_records(key), CPCB_DEADLINE)
+        if not records:
+            raise RuntimeError("CPCB feed returned no records")
+        await geo.resolve_many(sorted({str(r.get("city", "")).strip() for r in records if r.get("city")}))
+        return build_snapshot(records)
+    except Exception as exc:  # incl. timeouts: degrade instead of showing nothing
+        reason = describe(exc)
+        log.warning("CPCB unavailable (%s); using modelled fallback", reason)
+    from .modelled import fetch_modelled
+
+    return await fetch_modelled(reason)

@@ -35,10 +35,14 @@ class SwrCache(Generic[T]):
     def age(self) -> float | None:
         return None if self._value is None else time.monotonic() - self._stamp
 
-    async def _refresh(self) -> T:
+    @property
+    def value(self) -> T | None:
+        return self._value
+
+    async def _refresh(self, force: bool = False) -> T:
         async with self._lock:
             # Another caller may have refreshed while we waited for the lock.
-            if self._value is not None and time.monotonic() - self._stamp < self._ttl:
+            if not force and self._value is not None and time.monotonic() - self._stamp < self._ttl:
                 return self._value
             if self._value is None and self._fail and time.monotonic() - self._fail_at < FAIL_BACKOFF:
                 raise self._fail  # upstream just failed; don't make every visitor wait again
@@ -69,8 +73,8 @@ class SwrCache(Generic[T]):
                 return self._value
         return await self._refresh()
 
-    async def warm(self) -> None:
+    async def warm(self, force: bool = False) -> None:
         try:
-            await self._refresh()
+            await self._refresh(force)
         except Exception:
             pass
