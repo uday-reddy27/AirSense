@@ -188,7 +188,11 @@ def test_load_snapshot_empty_feed_raises(monkeypatch):
     async def empty(key):
         return []
 
+    async def no_fallback(reason):
+        raise RuntimeError("fallback down")
+
     monkeypatch.setattr(cpcb, "fetch_records", empty)
+    monkeypatch.setattr("app.modelled.fetch_modelled", no_fallback)
     with pytest.raises(RuntimeError):
         asyncio.run(cpcb.load_snapshot())
 
@@ -199,7 +203,11 @@ def test_bad_key_is_503_not_500(monkeypatch):
     async def unauthorized(key):
         raise httpx.HTTPStatusError("403", request=httpx.Request("GET", "http://x"), response=httpx.Response(403))
 
+    async def no_fallback(reason):
+        raise httpx.ConnectError("fallback down")
+
     monkeypatch.setattr(cpcb, "fetch_records", unauthorized)
+    monkeypatch.setattr("app.modelled.fetch_modelled", no_fallback)
     main.snapshot_cache = SwrCache(cpcb.load_snapshot, ttl=600, stale_ttl=3600)
     with TestClient(main.app) as c:
         r = c.get("/api/snapshot")
@@ -312,3 +320,74 @@ def test_health_reports_last_error(monkeypatch):
     with TestClient(main.app) as c:
         c.get("/api/snapshot")
         assert "ReadTimeout" in c.get("/api/health").json()["last_error"]
+
+
+# ---- CPCB unreachable -> modelled fallback ------------------------------------
+
+def _meteo_payload(n):
+    cur = {"time": "2026-12-19T20:00", "pm2_5": 95.0, "pm10": 160.0, "nitrogen_dioxide": 40.0,
+           "sulphur_dioxide": 12.0, "carbon_monoxide": 900.0, "ozone": 45.0}
+    return [{"current": dict(cur)} for _ in range(n)]
+
+
+def _mock_meteo(monkeypatch, status=200):
+    from app import modelled
+
+    def handler(request):
+        n = len(request.url.params["latitude"].split(","))
+        return httpx.Response(status, json=_meteo_payload(n))
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(modelled.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+
+
+def test_fallback_to_modelled_when_cpcb_times_out(monkeypatch):
+    monkeypatch.setenv("DATA_GOV_API_KEY", "k")
+    monkeypatch.setattr(cpcb, "CPCB_DEADLINE", 0.05)
+
+    async def hang(key):
+        await asyncio.sleep(5)
+
+    monkeypatch.setattr(cpcb, "fetch_records", hang)
+    _mock_meteo(monkeypatch)
+    snap = asyncio.run(cpcb.load_snapshot())
+    assert snap["source"] == "modelled" and "no complete response" in snap["notice"]
+    from app.modelled import CITIES
+    assert len(snap["cities"]) == len(CITIES)
+    c = next(x for x in snap["cities"] if x["city"] == "Delhi")
+    assert c["aqi"] is not None and c["lat"] == 28.6139 and c["pollutants"]["CO"] == 0.9
+
+
+def test_fallback_reports_rejected_key(monkeypatch):
+    monkeypatch.setenv("DATA_GOV_API_KEY", "bad")
+
+    async def forbidden(key):
+        raise httpx.HTTPStatusError("403", request=httpx.Request("GET", "http://x"), response=httpx.Response(403))
+
+    monkeypatch.setattr(cpcb, "fetch_records", forbidden)
+    _mock_meteo(monkeypatch)
+    snap = asyncio.run(cpcb.load_snapshot())
+    assert snap["source"] == "modelled" and "API key rejected" in snap["notice"]
+
+
+def test_modelled_api_serves_notice_and_health_source(monkeypatch):
+    monkeypatch.setenv("DATA_GOV_API_KEY", "k")
+
+    async def boom(key):
+        raise httpx.ReadTimeout("slow")
+
+    monkeypatch.setattr(cpcb, "fetch_records", boom)
+    _mock_meteo(monkeypatch)
+    main.snapshot_cache = SwrCache(cpcb.load_snapshot, ttl=600, stale_ttl=3600)
+    with TestClient(main.app) as c:
+        body = c.get("/api/snapshot").json()
+        assert body["source"] == "modelled" and "ReadTimeout" in body["notice"]
+        h = c.get("/api/health").json()
+        assert h["source"] == "modelled" and h["live"] is True
+        assert c.get("/api/city", params={"state": "Delhi", "city": "Delhi"}).json()["stations"]
+
+
+def test_state_underscores_are_normalised():
+    rows = [{"state": "Andhra_Pradesh", "city": "X", "station": "S", "last_update": "01-01-2026 10:00:00",
+             "pollutant_id": p, "pollutant_avg": "50"} for p in ("PM2.5", "PM10", "NO2")]
+    assert cpcb.build_snapshot(rows)["cities"][0]["state"] == "Andhra Pradesh"

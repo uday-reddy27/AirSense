@@ -87,7 +87,7 @@ export default function App() {
         <div className="top-right">
           {data && (
             <span className="live" title={`Checked ${timeAgo(new Date(lastCheck).toISOString())}`}>
-              <Radio size={14} aria-hidden /> {data.source === "sample" ? "Sample" : "Live"}
+              <Radio size={14} aria-hidden /> {data.source === "cpcb" ? "Live" : data.source === "sample" ? "Sample" : "Modelled"}
             </span>
           )}
           <button className="icon-btn" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
@@ -100,6 +100,12 @@ export default function App() {
         <div className="banner" role="status">
           <AlertTriangle size={16} aria-hidden />
           <span><strong>Sample data.</strong> Set <code>DATA_GOV_API_KEY</code> on the server to show live CPCB readings.</span>
+        </div>
+      )}
+      {data?.source === "modelled" && (
+        <div className="banner" role="status">
+          <AlertTriangle size={16} aria-hidden />
+          <span><strong>Modelled estimates.</strong> {data.notice}</span>
         </div>
       )}
       {error && data && (
@@ -115,7 +121,7 @@ export default function App() {
             <div className="hero-copy">
               <p className="eyebrow">India · national average</p>
               <h1>{data ? <>Air quality is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span> right now</> : (error ? "Waiting for live data…" : "Checking the air…")}</h1>
-              <p className="muted">{data ? `Across ${data.national.cities} cities and ${data.national.stations} CPCB stations. Updated ${timeAgo(scored.length ? scored.map((c) => c.updated).filter(Boolean).sort().pop() : data.fetched_at)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
+              <p className="muted">{data ? `Across ${data.national.cities} cities and ${data.source === "cpcb" ? `${data.national.stations} CPCB stations` : "modelled grid points"}. Updated ${timeAgo(scored.length ? scored.map((c) => c.updated).filter(Boolean).sort().pop() : data.fetched_at)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
               {data && <p className="advice" style={{ borderLeftColor: band(data.national.aqi).color }}>{data.national.advice}</p>}
             </div>
             {loading && !error ? <div className="skeleton round" style={{ width: 240, height: 240 }} /> : <Gauge aqi={data?.national.aqi} />}
