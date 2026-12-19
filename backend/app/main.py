@@ -61,11 +61,19 @@ async def headers(request: Request, call_next):
     return response
 
 
+FIRST_LOAD_WAIT = float(os.getenv("FIRST_LOAD_WAIT", "20"))
+
+
 async def current() -> dict:
+    """Return the snapshot, but never hold a visitor for long: if the first
+    load is still running, answer 503 + Retry-After and let it finish in the
+    background (shield) so the next poll finds it ready."""
     try:
-        return await snapshot_cache.get()
+        return await asyncio.wait_for(asyncio.shield(snapshot_cache.get()), FIRST_LOAD_WAIT)
+    except asyncio.TimeoutError:
+        raise HTTPException(503, "Fetching live CPCB data. The first load can take up to a minute.", headers={"Retry-After": "5"}) from None
     except (httpx.HTTPError, RuntimeError, ValueError) as exc:
-        raise HTTPException(503, f"Air quality feed is temporarily unavailable ({type(exc).__name__})") from None
+        raise HTTPException(503, f"Air quality feed is temporarily unavailable ({type(exc).__name__})", headers={"Retry-After": "10"}) from None
 
 
 def _find_city(snap: dict, state: str, city: str) -> dict:
@@ -77,7 +85,12 @@ def _find_city(snap: dict, state: str, city: str) -> dict:
 
 @app.get("/api/health")
 async def health():
-    return {"status": "ok", "snapshot_age_s": snapshot_cache.age, "live": bool(os.getenv("DATA_GOV_API_KEY"))}
+    return {
+        "status": "ok",
+        "snapshot_age_s": snapshot_cache.age,
+        "live": bool(os.getenv("DATA_GOV_API_KEY")),
+        "last_error": snapshot_cache.last_error,
+    }
 
 
 @app.get("/api/snapshot")

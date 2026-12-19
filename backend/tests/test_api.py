@@ -279,3 +279,36 @@ def test_cache_backs_off_after_failure():
         assert calls["n"] == 1  # later visitors did not re-hit the failing upstream
 
     asyncio.run(run())
+
+
+# ---- first load must not hang visitors ---------------------------------------
+
+def test_slow_first_load_returns_503_fast_then_succeeds(monkeypatch):
+    gate = asyncio.Event()
+
+    async def slow_loader():
+        await gate.wait()
+        return cpcb.build_snapshot(sample_records(), source="sample")
+
+    monkeypatch.setattr(main, "FIRST_LOAD_WAIT", 0.1)
+    main.snapshot_cache = SwrCache(slow_loader, ttl=600, stale_ttl=3600)
+
+    async def run():
+        with pytest.raises(main.HTTPException) as e:
+            await main.current()
+        assert e.value.status_code == 503 and e.value.headers["Retry-After"] == "5"
+        gate.set()  # the shielded fetch kept running in the background
+        snap = await main.current()
+        assert snap["cities"]
+
+    asyncio.run(run())
+
+
+def test_health_reports_last_error(monkeypatch):
+    async def fail():
+        raise httpx.ReadTimeout("slow")
+
+    main.snapshot_cache = SwrCache(fail, ttl=600, stale_ttl=3600)
+    with TestClient(main.app) as c:
+        c.get("/api/snapshot")
+        assert "ReadTimeout" in c.get("/api/health").json()["last_error"]

@@ -102,7 +102,7 @@ export default function App() {
           <span><strong>Sample data.</strong> Set <code>DATA_GOV_API_KEY</code> on the server to show live CPCB readings.</span>
         </div>
       )}
-      {error && (
+      {error && data && (
         <div className="banner err" role="alert">
           <AlertTriangle size={16} aria-hidden />
           <span>{data ? "Showing the last data we received. " : ""}{error}</span>
@@ -114,11 +114,11 @@ export default function App() {
           <div className="card hero-main">
             <div className="hero-copy">
               <p className="eyebrow">India · national average</p>
-              <h1>{data ? <>Air quality is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span> right now</> : (error ? "Live feed unavailable" : "Checking the air…")}</h1>
-              <p className="muted">{data ? `Across ${data.national.cities} cities and ${data.national.stations} CPCB stations. Updated ${timeAgo(scored.length ? scored.map((c) => c.updated).filter(Boolean).sort().pop() : data.fetched_at)}.` : (error ? "We'll keep retrying automatically." : "Loading live readings from CPCB.")}</p>
+              <h1>{data ? <>Air quality is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span> right now</> : (error ? "Waiting for live data…" : "Checking the air…")}</h1>
+              <p className="muted">{data ? `Across ${data.national.cities} cities and ${data.national.stations} CPCB stations. Updated ${timeAgo(scored.length ? scored.map((c) => c.updated).filter(Boolean).sort().pop() : data.fetched_at)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
               {data && <p className="advice" style={{ borderLeftColor: band(data.national.aqi).color }}>{data.national.advice}</p>}
             </div>
-            {loading ? <div className="skeleton round" style={{ width: 240, height: 240 }} /> : <Gauge aqi={data?.national.aqi} />}
+            {loading && !error ? <div className="skeleton round" style={{ width: 240, height: 240 }} /> : <Gauge aqi={data?.national.aqi} />}
           </div>
 
           <div className="card hero-side">

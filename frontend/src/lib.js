@@ -47,6 +47,7 @@ export const api = {
 export function useSnapshot(intervalMs = 60000) {
   const [state, setState] = useState({ data: null, error: null, loading: true, lastCheck: null });
   const etag = useRef(null);
+  const gotData = useRef(false);
 
   useEffect(() => {
     let alive = true;
@@ -63,6 +64,7 @@ export function useSnapshot(intervalMs = 60000) {
         } else if (r.ok) {
           etag.current = r.headers.get("etag");
           const data = await r.json();
+          gotData.current = true;
           if (alive) setState({ data, error: null, loading: false, lastCheck: Date.now() });
         } else {
           let msg = `Server returned ${r.status}`;
@@ -74,7 +76,8 @@ export function useSnapshot(intervalMs = 60000) {
       }
       schedule();
     }
-    function schedule() { if (alive) timer = setTimeout(tick, intervalMs); }
+    // Until the first data arrives, retry every 5 s so the page fills in as soon as the server is ready.
+    function schedule() { if (alive) timer = setTimeout(tick, gotData.current ? intervalMs : 5000); }
     function onVisible() { if (!document.hidden) { clearTimeout(timer); tick(); } }
 
     tick();
