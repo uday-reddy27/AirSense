@@ -5,10 +5,9 @@ import { band, cityKey } from "../lib";
 
 const INDIA = [[6.2, 67.5], [36.5, 98.5]];
 
-function tileUrl(theme) {
-  const style = theme === "light" ? "light_all" : "dark_all";
-  return `https://{s}.basemaps.cartocdn.com/${style}/{z}/{x}/{y}{r}.png`;
-}
+// OpenStreetMap standard tiles need no API key (CARTO basemaps now do).
+// Dark mode is a CSS filter on the tile pane (see .map.dark in styles.css).
+const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
 function icon(c, selected) {
   const b = band(c.aqi);
@@ -45,11 +44,11 @@ export default function IndiaMap({ cities, selected, onSelect, theme }) {
   }, []);
 
   useEffect(() => {
+    el.current.classList.toggle("dark", theme === "dark");
     if (tiles.current) tiles.current.remove();
-    tiles.current = L.tileLayer(tileUrl(theme), {
-      subdomains: "abcd",
+    tiles.current = L.tileLayer(TILE_URL, {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> &copy; <a href="https://carto.com/attributions">CARTO</a>',
+      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map.current);
     tiles.current.bringToBack();
   }, [theme]);

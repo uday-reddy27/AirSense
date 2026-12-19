@@ -204,3 +204,78 @@ def test_bad_key_is_503_not_500(monkeypatch):
     with TestClient(main.app) as c:
         r = c.get("/api/snapshot")
         assert r.status_code == 503 and "unavailable" in r.json()["detail"]
+
+
+# ---- feed robustness ---------------------------------------------------------
+
+def _patch_transport(monkeypatch, handler):
+    real = httpx.AsyncClient
+    monkeypatch.setattr(cpcb.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    async def no_sleep(_): ...
+    monkeypatch.setattr(cpcb.asyncio, "sleep", no_sleep)
+
+
+def test_fetch_concurrent_pages_when_total_known(monkeypatch):
+    seen = []
+
+    def handler(request):
+        off = int(request.url.params["offset"]); seen.append(off)
+        n = 1000 if off < 2000 else 40
+        return httpx.Response(200, json={"total": 2040, "records": _cpcb_rows(250)[:n] if n == 1000 else _cpcb_rows(10)})
+
+    _patch_transport(monkeypatch, handler)
+    rows = asyncio.run(cpcb.fetch_records("k"))
+    assert sorted(seen) == [0, 1000, 2000] and len(rows) == 2040
+
+
+def test_fetch_retries_then_succeeds(monkeypatch):
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        if calls["n"] < 3:
+            raise httpx.ReadTimeout("slow", request=request)
+        return httpx.Response(200, json={"records": _cpcb_rows(2)})
+
+    _patch_transport(monkeypatch, handler)
+    assert len(asyncio.run(cpcb.fetch_records("k"))) == 8 and calls["n"] == 3
+
+
+def test_fetch_keeps_partial_data_when_later_page_fails(monkeypatch):
+    def handler(request):
+        if int(request.url.params["offset"]) == 1000:
+            return httpx.Response(500)
+        return httpx.Response(200, json={"total": 2000, "records": _cpcb_rows(250)})
+
+    _patch_transport(monkeypatch, handler)
+    assert len(asyncio.run(cpcb.fetch_records("k"))) == 1000
+
+
+def test_fetch_bad_key_fails_fast(monkeypatch):
+    calls = {"n": 0}
+
+    def handler(request):
+        calls["n"] += 1
+        return httpx.Response(403)
+
+    _patch_transport(monkeypatch, handler)
+    with pytest.raises(httpx.HTTPStatusError):
+        asyncio.run(cpcb.fetch_records("k"))
+    assert calls["n"] == 1
+
+
+def test_cache_backs_off_after_failure():
+    calls = {"n": 0}
+
+    async def loader():
+        calls["n"] += 1
+        raise httpx.ConnectError("down")
+
+    async def run():
+        cache = SwrCache(loader, ttl=60, stale_ttl=600)
+        for _ in range(3):
+            with pytest.raises(httpx.ConnectError):
+                await cache.get()
+        assert calls["n"] == 1  # later visitors did not re-hit the failing upstream
+
+    asyncio.run(run())

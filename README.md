@@ -74,4 +74,4 @@ This version replaces the original v1 (Postgres, XGBoost forecasting, auth layer
 
 ## Data and licences
 
-CPCB data via data.gov.in, under the [Government Open Data License – India](https://www.data.gov.in/government-open-data-license-india). Forecast: [Open-Meteo](https://open-meteo.com) (free for non-commercial use). Map tiles © OpenStreetMap contributors, © CARTO.
+CPCB data via data.gov.in, under the [Government Open Data License – India](https://www.data.gov.in/government-open-data-license-india). Forecast: [Open-Meteo](https://open-meteo.com) (free for non-commercial use). Map tiles © OpenStreetMap contributors (standard tile server, light use; see the OSM tile usage policy before scaling up).

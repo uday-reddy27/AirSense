@@ -114,8 +114,8 @@ export default function App() {
           <div className="card hero-main">
             <div className="hero-copy">
               <p className="eyebrow">India · national average</p>
-              <h1>{data ? <>Air quality is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span> right now</> : "Checking the air…"}</h1>
-              <p className="muted">{data ? `Across ${data.national.cities} cities and ${data.national.stations} CPCB stations. Updated ${timeAgo(scored.length ? scored.map((c) => c.updated).filter(Boolean).sort().pop() : data.fetched_at)}.` : "Loading live readings from CPCB."}</p>
+              <h1>{data ? <>Air quality is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span> right now</> : (error ? "Live feed unavailable" : "Checking the air…")}</h1>
+              <p className="muted">{data ? `Across ${data.national.cities} cities and ${data.national.stations} CPCB stations. Updated ${timeAgo(scored.length ? scored.map((c) => c.updated).filter(Boolean).sort().pop() : data.fetched_at)}.` : (error ? "We'll keep retrying automatically." : "Loading live readings from CPCB.")}</p>
               {data && <p className="advice" style={{ borderLeftColor: band(data.national.aqi).color }}>{data.national.advice}</p>}
             </div>
             {loading ? <div className="skeleton round" style={{ width: 240, height: 240 }} /> : <Gauge aqi={data?.national.aqi} />}
@@ -151,7 +151,7 @@ export default function App() {
       <footer className="foot">
         <p>
           Readings: <a href="https://www.data.gov.in/resource/real-time-air-quality-index-various-locations" target="_blank" rel="noreferrer">CPCB via data.gov.in</a> (Government Open Data License – India).
-          Forecast: <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noreferrer">Open-Meteo</a> CAMS model. Map © OpenStreetMap, CARTO.
+          Forecast: <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noreferrer">Open-Meteo</a> CAMS model. Map © OpenStreetMap contributors.
         </p>
         <p>AQI here is an instant estimate on the India National AQI scale from hourly values. The official CPCB bulletin uses 24-hour averages, so numbers can differ. Not for medical or emergency decisions.</p>
       </footer>
