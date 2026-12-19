@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import os
 from collections import Counter, defaultdict
 from datetime import datetime, timedelta, timezone
@@ -34,19 +35,59 @@ def parse_time(raw: str | None) -> datetime | None:
     return None
 
 
+TIMEOUT = httpx.Timeout(60.0, connect=15.0)  # data.gov.in can be slow
+CONCURRENCY = 4
+RETRIES = 3
+
+
+async def _page(client: httpx.AsyncClient, sem: asyncio.Semaphore, api_key: str, offset: int) -> dict:
+    """One page, retried with backoff. Bad keys (401/403) fail immediately."""
+    params = {"api-key": api_key, "format": "json", "limit": PAGE, "offset": offset}
+    async with sem:
+        last: Exception | None = None
+        for attempt in range(RETRIES):
+            try:
+                r = await client.get(RESOURCE_URL, params=params)
+                r.raise_for_status()
+                return r.json()
+            except httpx.HTTPStatusError as exc:
+                if exc.response.status_code in (400, 401, 403):
+                    raise
+                last = exc
+            except (httpx.HTTPError, ValueError) as exc:
+                last = exc
+            await asyncio.sleep(1.5 * (attempt + 1))
+        raise last  # type: ignore[misc]
+
+
 async def fetch_records(api_key: str) -> list[dict]:
-    records: list[dict] = []
-    async with httpx.AsyncClient(timeout=25, headers={"accept": "application/json"}) as client:
-        for page in range(MAX_PAGES):
-            r = await client.get(
-                RESOURCE_URL,
-                params={"api-key": api_key, "format": "json", "limit": PAGE, "offset": page * PAGE},
-            )
-            r.raise_for_status()
-            batch = r.json().get("records") or []
-            records.extend(batch)
-            if len(batch) < PAGE:
-                break
+    """All current station rows. The first page must succeed; later pages are
+    fetched concurrently and a page that still fails after retries is skipped,
+    so a flaky upstream gives partial data instead of none."""
+    async with httpx.AsyncClient(timeout=TIMEOUT, headers={"accept": "application/json"}) as client:
+        sem = asyncio.Semaphore(CONCURRENCY)
+        first = await _page(client, sem, api_key, 0)
+        records = list(first.get("records") or [])
+        if len(records) < PAGE:
+            return records
+        try:
+            total = int(first.get("total") or 0)
+        except (TypeError, ValueError):
+            total = 0
+        if total <= 0:  # no total reported: walk pages in order until a short one
+            for page in range(1, MAX_PAGES):
+                batch = (await _page(client, sem, api_key, page * PAGE)).get("records") or []
+                records.extend(batch)
+                if len(batch) < PAGE:
+                    break
+            return records
+        pages = min(MAX_PAGES, -(-total // PAGE))
+        results = await asyncio.gather(
+            *(_page(client, sem, api_key, i * PAGE) for i in range(1, pages)), return_exceptions=True
+        )
+        for res in results:
+            if not isinstance(res, BaseException):
+                records.extend(res.get("records") or [])
     return records
 
 

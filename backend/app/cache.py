@@ -7,6 +7,7 @@ import time
 from typing import Awaitable, Callable, Generic, TypeVar
 
 T = TypeVar("T")
+FAIL_BACKOFF = 20.0  # seconds
 
 
 class SwrCache(Generic[T]):
@@ -21,6 +22,8 @@ class SwrCache(Generic[T]):
         self._stamp = 0.0
         self._lock = asyncio.Lock()
         self._bg: asyncio.Task | None = None
+        self._fail_at = 0.0
+        self._fail: Exception | None = None
 
     @property
     def age(self) -> float | None:
@@ -31,7 +34,14 @@ class SwrCache(Generic[T]):
             # Another caller may have refreshed while we waited for the lock.
             if self._value is not None and time.monotonic() - self._stamp < self._ttl:
                 return self._value
-            value = await self._loader()
+            if self._value is None and self._fail and time.monotonic() - self._fail_at < FAIL_BACKOFF:
+                raise self._fail  # upstream just failed; don't make every visitor wait again
+            try:
+                value = await self._loader()
+            except Exception as exc:
+                self._fail, self._fail_at = exc, time.monotonic()
+                raise
+            self._fail = None
             self._value, self._stamp = value, time.monotonic()
             return value
 

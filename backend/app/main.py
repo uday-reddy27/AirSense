@@ -26,7 +26,7 @@ async def _refresher() -> None:
     """Keep the snapshot warm so user requests never wait on CPCB."""
     while True:
         await snapshot_cache.warm()
-        await asyncio.sleep(REFRESH_SECONDS)
+        await asyncio.sleep(REFRESH_SECONDS if snapshot_cache.age is not None else 30)
 
 
 @asynccontextmanager

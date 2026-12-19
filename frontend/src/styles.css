@@ -123,6 +123,8 @@ h1 span { transition: color 0.6s; }
 .map .leaflet-control-attribution { font-size: 10px; background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--muted); }
 .map .leaflet-control-attribution a { color: var(--muted); }
 .map .leaflet-bar a { background: var(--panel); color: var(--text); border-color: var(--line); }
+/* Dark mode for the keyless OSM tiles: invert + tint the tile pane only (pins stay untouched). */
+.map.dark .leaflet-tile-pane { filter: invert(1) hue-rotate(180deg) brightness(0.82) contrast(0.92) saturate(0.55); }
 .pin-wrap { background: none; border: 0; }
 .pin { width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font: 700 12px var(--display); background: var(--c); box-shadow: 0 0 0 3px color-mix(in srgb, var(--c) 35%, transparent), 0 4px 14px rgba(0, 0, 0, 0.4); transition: transform 0.2s var(--ease); }
 .map.z-low .pin { transform: scale(0.62); box-shadow: 0 0 0 2px color-mix(in srgb, var(--c) 40%, transparent); font-size: 0; }
