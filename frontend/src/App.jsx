@@ -129,11 +129,14 @@ export default function App() {
 
   const scored = cities.filter((c) => c.aqi != null);
   const measuredTimes = (data?.source === "cpcb" ? scored.filter((c) => c.source === "cpcb") : scored).map((c) => c.updated).filter(Boolean);
-  const worst = scored[0];
-  const best = scored.length ? scored[scored.length - 1] : null;
+  // Headline figures describe measured cities; modelled estimates only fill in when too few are measured.
+  const measured = scored.filter((c) => c.source !== "modelled");
+  const pool = measured.length >= 3 ? measured : scored;
+  const worst = pool[0];
+  const best = pool.length ? pool[pool.length - 1] : null;
   const dist = SCALE.map((s, i) => {
     const lo = i === 0 ? -1 : SCALE[i - 1].max;
-    return { ...s, n: scored.filter((c) => c.aqi > lo && c.aqi <= s.max).length };
+    return { ...s, n: pool.filter((c) => c.aqi > lo && c.aqi <= s.max).length };
   });
 
   return (
@@ -210,7 +213,7 @@ export default function App() {
         <section className="hero">
           <div className="card hero-main">
             <div className="hero-copy">
-              <p className="eyebrow">India · national average</p>
+              <p className="eyebrow">India · {data?.national.basis === "modelled" ? "modelled" : "measured"} average</p>
               <h1>{data ? <>Air quality is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span> right now</> : (error ? "Waiting for live data…" : "Checking the air…")}</h1>
               <p className="muted">{data ? `Across ${coverage(data)}. Updated ${timeAgo(measuredTimes.length ? measuredTimes.sort().pop() : data.fetched_at)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
               {data && <p className="advice" style={{ borderLeftColor: band(data.national.aqi).color }}>{data.national.advice}</p>}
@@ -223,7 +226,7 @@ export default function App() {
               <Stat label="Most polluted" value={worst ? worst.city : "–"} sub={worst ? `AQI ${worst.aqi}` : ""} color={worst && band(worst.aqi).color} />
               <Stat label="Cleanest" value={best ? best.city : "–"} sub={best ? `AQI ${best.aqi}` : ""} color={best && band(best.aqi).color} />
             </div>
-            <div className="dist" role="img" aria-label="Number of cities in each AQI category">
+            <div className="dist" role="img" aria-label={`Number of ${pool === measured ? "measured " : ""}cities in each AQI category`}>
               <div className="dist-bar">
                 {dist.map((d) => d.n > 0 && <i key={d.label} style={{ flex: d.n, background: d.color }} title={`${d.label}: ${d.n}`} />)}
               </div>

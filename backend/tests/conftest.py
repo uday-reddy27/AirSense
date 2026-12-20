@@ -35,3 +35,14 @@ def no_real_probe(monkeypatch):
         return "test request skipped in tests"
 
     monkeypatch.setattr(cpcb, "probe", fake)
+
+
+@pytest.fixture(autouse=True)
+def fresh_openaq(monkeypatch):
+    """OpenAQ caches are module-level; reset them and skip pacing so tests are instant and independent."""
+    from app import openaq
+
+    monkeypatch.setattr(openaq, "MIN_INTERVAL", 0.0)
+    monkeypatch.setattr(openaq, "_locations", None)
+    monkeypatch.setattr(openaq, "_latest_cache", {})
+    monkeypatch.setattr(openaq, "_last_good", {})
