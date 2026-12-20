@@ -224,3 +224,18 @@ h1 span { transition: color 0.6s; }
   @keyframes rise { from { transform: translateY(40px); opacity: 0; } }
   .legend { grid-template-columns: 1fr 1fr; }
 }
+
+/* ───────── Saved cities, alerts, trend ───────── */
+.head-actions { display: flex; gap: 6px; align-items: flex-start; }
+.icon-btn.on { color: var(--mod); border-color: color-mix(in srgb, var(--mod) 50%, transparent); }
+.saved { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin-bottom: 14px; color: var(--muted); }
+.saved-chip { display: inline-flex; align-items: center; gap: 7px; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--line); background: var(--surface); font-size: 13px; font-weight: 600; }
+.saved-chip i { width: 9px; height: 9px; border-radius: 50%; }
+.saved-chip b { font-family: var(--display); }
+.saved-chip.on, .saved-chip:hover { background: var(--surface-2); }
+.saved-alert { margin-left: auto; display: flex; gap: 12px; align-items: center; font-size: 12px; }
+.saved-alert select { margin-left: 6px; background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 3px 6px; font: inherit; }
+.link-btn { background: none; border: 0; padding: 0; margin-left: auto; font-size: 12px; font-weight: 600; text-decoration: underline; display: inline-flex; gap: 5px; align-items: center; }
+.trend svg { width: 100%; height: 90px; display: block; border-radius: var(--r-sm); background: var(--surface-2); }
+.est-note.solid { border-left-style: solid; }
+@media (max-width: 640px) { .saved-alert { margin-left: 0; width: 100%; } }

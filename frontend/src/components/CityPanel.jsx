@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
-import { X, TrendingUp, TrendingDown, Minus, MapPin } from "lucide-react";
+import { X, TrendingUp, TrendingDown, Minus, MapPin, Star, Share2 } from "lucide-react";
 import Gauge from "./Gauge";
 import Chart from "./Chart";
-import { api, band, ink, timeAgo } from "../lib";
+import Trend from "./Trend";
+import { api, band, ink, shareCity, timeAgo } from "../lib";
 
 const LIMITS = { "PM2.5": 60, PM10: 100, "NO₂": 80, "SO₂": 80, CO: 2, "O₃": 100, "NH₃": 400 };
 const UNITS = { CO: "mg/m³" };
@@ -47,13 +48,17 @@ function Outlook({ data }) {
   );
 }
 
-export default function CityPanel({ city, onClose }) {
+export default function CityPanel({ city, onClose, saved, onToggleSave }) {
   const [detail, setDetail] = useState(null);
+  const [hist, setHist] = useState(null);
+  const [shareMsg, setShareMsg] = useState("");
   const [fc, setFc] = useState({ loading: true });
 
   useEffect(() => {
     const ctl = new AbortController();
     setDetail(null);
+    setHist(null);
+    api.history(city, ctl.signal).then(setHist).catch(() => setHist({ series: [], summary: {} }));
     setFc({ loading: true });
     api.city(city, ctl.signal).then(setDetail).catch(() => {});
     api.forecast(city, ctl.signal).then((d) => setFc({ data: d })).catch((e) => e.name !== "AbortError" && setFc({ error: e.message }));
@@ -76,9 +81,14 @@ export default function CityPanel({ city, onClose }) {
           <h2>{city.city}</h2>
           <p className="muted"><MapPin size={13} aria-hidden /> {city.state} · {city.station_count} station{city.station_count === 1 ? "" : "s"} · {timeAgo(city.updated)}</p>
         </div>
-        <button className="icon-btn" onClick={onClose} aria-label="Close details"><X size={18} /></button>
+        <div className="head-actions">
+          <button className={`icon-btn${saved ? " on" : ""}`} onClick={onToggleSave} aria-pressed={saved} aria-label={saved ? "Remove from saved cities" : "Save city"} title={saved ? "Saved" : "Save city"}><Star size={18} fill={saved ? "currentColor" : "none"} /></button>
+          <button className="icon-btn" onClick={async () => { const r = await shareCity(city); setShareMsg(r === "copied" ? "Link copied" : r === "downloaded" ? "Card downloaded" : ""); setTimeout(() => setShareMsg(""), 2500); }} aria-label="Share city card" title="Share"><Share2 size={18} /></button>
+          <button className="icon-btn" onClick={onClose} aria-label="Close details"><X size={18} /></button>
+        </div>
       </header>
 
+      {city.source === "openaq" && <p className="est-note solid">Measured by a monitoring station reported through OpenAQ (not in the CPCB feed today).</p>}
       {city.source === "modelled" && <p className="est-note">Modelled estimate from the Open-Meteo CAMS model, not a station measurement.</p>}
 
       <div className="panel-hero">
@@ -95,6 +105,13 @@ export default function CityPanel({ city, onClose }) {
         {fc.loading && <div className="skeleton" style={{ height: 220 }} />}
         {fc.error && <p className="muted">Forecast unavailable: {fc.error}</p>}
         {fc.data && (<><Outlook data={fc.data} /><Chart series={fc.data.series} /><p className="fineprint">{fc.data.model}</p></>)}
+      </section>
+
+      {shareMsg && <p className="fineprint" role="status">{shareMsg}</p>}
+
+      <section>
+        <h3>Past week <span className="muted">· stored hourly</span></h3>
+        {!hist ? <div className="skeleton" style={{ height: 90 }} /> : <Trend data={hist} />}
       </section>
 
       <section>

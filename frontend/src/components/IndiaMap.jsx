@@ -7,7 +7,7 @@ const INDIA = [[6.2, 67.5], [36.5, 98.5]];
 
 // OpenStreetMap standard tiles need no API key (CARTO basemaps now do).
 // Dark mode is a CSS filter on the tile pane (see .map.dark in styles.css).
-const TILE_URL = "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
+const TILE_URL = import.meta.env.VITE_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
 function icon(c, selected) {
   const b = band(c.aqi);
@@ -48,7 +48,7 @@ export default function IndiaMap({ cities, selected, onSelect, theme }) {
     if (tiles.current) tiles.current.remove();
     tiles.current = L.tileLayer(TILE_URL, {
       maxZoom: 19,
-      attribution: '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
+      attribution: import.meta.env.VITE_TILE_ATTRIBUTION || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map.current);
     tiles.current.bringToBack();
   }, [theme]);

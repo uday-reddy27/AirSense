@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import asyncio
+import logging
 import os
 from contextlib import asynccontextmanager
 from pathlib import Path
@@ -13,11 +14,16 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import cpcb, forecast
+from . import cpcb, forecast, history
 from .cache import SwrCache
+from .ratelimit import RateLimiter
 
 REFRESH_SECONDS = int(os.getenv("REFRESH_SECONDS", "600"))
 STATIC_DIR = Path(os.getenv("STATIC_DIR", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
+
+RATE_LIMIT = int(os.getenv("RATE_LIMIT_PER_MIN", "120"))
+limiter = RateLimiter(RATE_LIMIT)
+log = logging.getLogger("airsense")
 
 snapshot_cache: SwrCache[dict] = SwrCache(cpcb.load_snapshot, ttl=REFRESH_SECONDS, stale_ttl=6 * 3600)
 
@@ -27,6 +33,11 @@ async def _refresher() -> None:
     while True:
         await snapshot_cache.warm(force=True)
         snap = snapshot_cache.value
+        if snap and snap.get("source") != "sample":
+            try:
+                await history.record(snap["cities"])
+            except Exception as exc:  # history is a bonus; never break the refresher
+                log.warning("history write failed: %s", type(exc).__name__)
         # While we only have fallback data, keep re-trying the real CPCB feed sooner.
         done = snap is not None and snap.get("source") in ("cpcb", "sample")
         await asyncio.sleep(REFRESH_SECONDS if done else (120 if snap else 30))
@@ -49,6 +60,18 @@ app.add_middleware(
     allow_methods=["GET"],
     allow_headers=["*"],
 )
+
+
+@app.middleware("http")
+async def rate_limit(request: Request, call_next):
+    path = request.url.path
+    if RATE_LIMIT > 0 and path.startswith("/api/") and path != "/api/health":
+        fwd = request.headers.get("x-forwarded-for", "")
+        ip = fwd.split(",")[0].strip() or (request.client.host if request.client else "?")
+        ok, wait = limiter.allow(ip)
+        if not ok:
+            return JSONResponse({"detail": "Too many requests. Please slow down."}, status_code=429, headers={"Retry-After": str(wait)})
+    return await call_next(request)
 
 
 @app.middleware("http")
@@ -92,6 +115,7 @@ async def health():
         "status": "ok",
         "snapshot_age_s": snapshot_cache.age,
         "live": bool(os.getenv("DATA_GOV_API_KEY")),
+        "openaq": bool(os.getenv("OPENAQ_API_KEY")),
         "last_error": snapshot_cache.last_error,
         "source": (snapshot_cache.value or {}).get("source"),
         "notice": (snapshot_cache.value or {}).get("notice"),
@@ -127,6 +151,14 @@ async def get_forecast(state: str = Query(max_length=80), city: str = Query(max_
         return await forecast.get_forecast(c["lat"], c["lon"])
     except (httpx.HTTPError, ValueError):
         raise HTTPException(502, "Forecast provider is temporarily unavailable") from None
+
+
+@app.get("/api/history")
+async def get_history(state: str = Query(max_length=80), city: str = Query(max_length=80), hours: int = Query(168, ge=6, le=720)):
+    """Stored hourly AQI for a city plus last-24h vs same-24h-a-week-ago."""
+    snap = await current()
+    c = _find_city(snap, state, city)
+    return {"city": c["id"], **await history.get(c["id"], hours)}
 
 
 # ---- Frontend (single-container deploy) -------------------------------------
