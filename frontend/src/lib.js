@@ -40,6 +40,7 @@ async function getJson(url, signal) {
 
 export const api = {
   city: (c, s) => getJson(`/api/city?state=${encodeURIComponent(c.state)}&city=${encodeURIComponent(c.city)}`, s),
+  history: (c, s) => getJson(`/api/history?state=${encodeURIComponent(c.state)}&city=${encodeURIComponent(c.city)}`, s),
   forecast: (c, s) => getJson(`/api/forecast?state=${encodeURIComponent(c.state)}&city=${encodeURIComponent(c.city)}`, s),
 };
 
@@ -108,4 +109,66 @@ export function useCountUp(target, ms = 700) {
     return () => cancelAnimationFrame(raf);
   }, [target, ms]);
   return v;
+}
+
+const read = (k, d) => { try { const v = localStorage.getItem(k); return v ? JSON.parse(v) : d; } catch { return d; } };
+const write = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch { /* private mode */ } };
+
+/** Saved cities and alert threshold, kept in localStorage (per browser). */
+export function usePrefs() {
+  const [favs, setFavs] = useState(() => read("airsense-favs", []));
+  const [threshold, setThreshold] = useState(() => read("airsense-threshold", 200));
+  useEffect(() => write("airsense-favs", favs), [favs]);
+  useEffect(() => write("airsense-threshold", threshold), [threshold]);
+  const toggle = (id) => setFavs((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id].slice(-12)));
+  return { favs, toggle, threshold, setThreshold };
+}
+
+/** Which saved cities have just crossed the threshold (rising edge only, so no repeat spam). */
+export function crossings(cities, favs, threshold, prev) {
+  const hits = [];
+  for (const c of cities) {
+    if (!favs.includes(c.id) || c.aqi == null) continue;
+    const was = prev.get(c.id);
+    if (was !== undefined && was < threshold && c.aqi >= threshold) hits.push(c);
+    prev.set(c.id, c.aqi);
+  }
+  return hits;
+}
+
+export async function notify(title, body) {
+  try {
+    if (!("Notification" in window) || Notification.permission !== "granted") return;
+    const reg = await navigator.serviceWorker?.getRegistration();
+    if (reg) reg.showNotification(title, { body, icon: "/icon-192.png", tag: title });
+    else new Notification(title, { body, icon: "/icon-192.png" });
+  } catch { /* notifications are best-effort */ }
+}
+
+/** Draw a 1200x630 share card for a city and share it (or download it). */
+export async function shareCity(city) {
+  const b = band(city.aqi);
+  const cv = document.createElement("canvas");
+  cv.width = 1200; cv.height = 630;
+  const g = cv.getContext("2d");
+  g.fillStyle = "#0a0e1a"; g.fillRect(0, 0, 1200, 630);
+  const grad = g.createRadialGradient(950, 120, 20, 950, 120, 700);
+  grad.addColorStop(0, b.color + "88"); grad.addColorStop(1, "#0a0e1a00");
+  g.fillStyle = grad; g.fillRect(0, 0, 1200, 630);
+  g.fillStyle = "#eef2ff"; g.font = "700 76px system-ui, sans-serif"; g.fillText(city.city, 70, 170);
+  g.fillStyle = "#8b95b0"; g.font = "400 34px system-ui, sans-serif"; g.fillText(city.state + (city.source === "modelled" ? " · modelled estimate" : ""), 70, 225);
+  g.fillStyle = b.color; g.font = "700 230px system-ui, sans-serif"; g.fillText(String(city.aqi ?? "–"), 70, 470);
+  g.fillStyle = "#eef2ff"; g.font = "600 52px system-ui, sans-serif"; g.fillText(`${b.label} · India AQI`, 70, 545);
+  g.fillStyle = "#8b95b0"; g.font = "400 28px system-ui, sans-serif"; g.fillText("AirSense · " + new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }), 70, 592);
+  const url = `${location.origin}/#/${encodeURIComponent(city.state)}/${encodeURIComponent(city.city)}`;
+  const text = `${city.city}: AQI ${city.aqi} (${b.label}) right now`;
+  const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
+  const file = blob && new File([blob], `airsense-${city.city}.png`, { type: "image/png" });
+  try {
+    if (file && navigator.canShare?.({ files: [file] })) { await navigator.share({ files: [file], text, url }); return "shared"; }
+    if (navigator.share) { await navigator.share({ text, url }); return "shared"; }
+  } catch (e) { if (e.name === "AbortError") return "cancelled"; }
+  try { await navigator.clipboard.writeText(`${text} ${url}`); return "copied"; } catch { /* fall through */ }
+  if (blob) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); return "downloaded"; }
+  return "failed";
 }

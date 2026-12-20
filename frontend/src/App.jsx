@@ -1,10 +1,10 @@
-import { Suspense, lazy, useCallback, useEffect, useMemo, useState } from "react";
-import { Moon, Sun, Search as SearchIcon, Radio, AlertTriangle, Wind } from "lucide-react";
+import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { Moon, Sun, Search as SearchIcon, Radio, AlertTriangle, Wind, Bell, BellOff, Star } from "lucide-react";
 import Gauge from "./components/Gauge";
 import Rankings from "./components/Rankings";
 import CityPanel from "./components/CityPanel";
 import Search from "./components/Search";
-import { SCALE, band, cityKey, ink, timeAgo, useSnapshot } from "./lib";
+import { SCALE, band, cityKey, crossings, ink, notify, timeAgo, usePrefs, useSnapshot } from "./lib";
 
 const IndiaMap = lazy(() => import("./components/IndiaMap"));
 
@@ -48,6 +48,10 @@ export default function App() {
   const [selKey, setSelKey] = useState(readHash);
   const [searchOpen, setSearchOpen] = useState(false);
   const [, force] = useState(0);
+  const prefs = usePrefs();
+  const [alerts, setAlerts] = useState([]);
+  const prevAqi = useRef(new Map());
+  const [perm, setPerm] = useState(() => ("Notification" in window ? Notification.permission : "unsupported"));
 
   // Re-render every 30 s so "x min ago" labels stay honest between polls.
   useEffect(() => { const id = setInterval(() => force((n) => n + 1), 30000); return () => clearInterval(id); }, []);
@@ -65,6 +69,18 @@ export default function App() {
 
   const cities = data?.cities ?? [];
   const selected = useMemo(() => cities.find((c) => cityKey(c) === selKey) || null, [cities, selKey]);
+
+  // Alert when a saved city rises past the threshold (only while the app is open).
+  useEffect(() => {
+    if (!cities.length) return;
+    const hits = crossings(cities, prefs.favs, prefs.threshold, prevAqi.current);
+    if (!hits.length) return;
+    setAlerts((a) => [...hits.map((c) => `${c.city} reached AQI ${c.aqi} (${band(c.aqi).label})`), ...a].slice(0, 3));
+    hits.forEach((c) => notify(`${c.city}: AQI ${c.aqi}`, `${band(c.aqi).label}. ${c.advice}`));
+  }, [cities, prefs.favs, prefs.threshold]);
+
+  const askPermission = async () => { if ("Notification" in window) setPerm(await Notification.requestPermission()); };
+  const saved = useMemo(() => prefs.favs.map((id) => cities.find((c) => c.id === id)).filter(Boolean), [prefs.favs, cities]);
 
   const select = useCallback((c) => { location.hash = `#/${encodeURIComponent(c.state)}/${encodeURIComponent(c.city)}`; }, []);
   const close = useCallback(() => { history.pushState("", document.title, location.pathname + location.search); setSelKey(null); }, []);
@@ -125,6 +141,30 @@ export default function App() {
         </div>
       )}
 
+      {alerts.map((a) => (
+        <div className="banner err" role="alert" key={a}><AlertTriangle size={16} aria-hidden /><span>{a}</span><button className="link-btn" onClick={() => setAlerts((x) => x.filter((y) => y !== a))}>Dismiss</button></div>
+      ))}
+
+      {(saved.length > 0 || prefs.favs.length > 0) && (
+        <section className="saved" aria-label="Saved cities">
+          <Star size={14} aria-hidden />
+          {saved.map((c) => (
+            <button key={c.id} className={`saved-chip${selKey === c.id ? " on" : ""}`} onClick={() => select(c)}>
+              <i style={{ background: band(c.aqi).color }} />{c.city}<b>{c.aqi ?? "–"}</b>
+            </button>
+          ))}
+          <span className="saved-alert">
+            <label>Alert at AQI
+              <select value={prefs.threshold} onChange={(e) => prefs.setThreshold(Number(e.target.value))}>
+                {[100, 150, 200, 300, 400].map((n) => <option key={n} value={n}>{n}+</option>)}
+              </select>
+            </label>
+            {perm === "default" && <button className="link-btn" onClick={askPermission}><Bell size={14} aria-hidden /> Enable notifications</button>}
+            {perm === "denied" && <span className="muted"><BellOff size={14} aria-hidden /> Notifications blocked</span>}
+          </span>
+        </section>
+      )}
+
       <main>
         <section className="hero">
           <div className="card hero-main">
@@ -158,7 +198,7 @@ export default function App() {
             <Suspense fallback={<div className="skeleton fill" />}>
               {loading && !data ? <div className="skeleton fill" /> : <IndiaMap cities={cities} selected={selKey} onSelect={select} theme={theme} />}
             </Suspense>
-            {selected && <CityPanel key={selected.id} city={selected} onClose={close} />}
+            {selected && <CityPanel key={selected.id} city={selected} onClose={close} saved={prefs.favs.includes(selected.id)} onToggleSave={() => prefs.toggle(selected.id)} />}
           </div>
           {loading && !data ? <div className="card skeleton" style={{ minHeight: 420 }} /> : <Rankings cities={cities} selected={selKey} onSelect={select} />}
         </section>
@@ -166,7 +206,7 @@ export default function App() {
 
       <footer className="foot">
         <p>
-          Readings: <a href="https://www.data.gov.in/resource/real-time-air-quality-index-various-locations" target="_blank" rel="noreferrer">CPCB via data.gov.in</a> (Government Open Data License – India).
+          Readings: <a href="https://www.data.gov.in/resource/real-time-air-quality-index-various-locations" target="_blank" rel="noreferrer">CPCB via data.gov.in</a> (Government Open Data License – India), plus <a href="https://openaq.org" target="_blank" rel="noreferrer">OpenAQ</a> stations where CPCB has none.
           Forecast: <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noreferrer">Open-Meteo</a> CAMS model. Map © OpenStreetMap contributors. Dashed map pins are modelled estimates for cities with no current CPCB feed.{data?.ignored_readings ? ` ${data.ignored_readings} readings outside plausible ranges (likely unit or sensor errors) were ignored.` : ""}
         </p>
         <p>AQI here is an instant estimate on the India National AQI scale from hourly values. The official CPCB bulletin uses 24-hour averages, so numbers can differ. Not for medical or emergency decisions.</p>

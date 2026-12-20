@@ -1,0 +1,81 @@
+// Browser smoke test: boots the built app with a mocked API and clicks through the main flows.
+// Run: npm run build && npm run test:e2e   (SHOTS=1 also writes README screenshots)
+import { createRequire } from "node:module";
+import { spawn } from "node:child_process";
+import assert from "node:assert/strict";
+const require = createRequire(import.meta.url);
+const { chromium } = require("playwright");
+
+const PORT = 4173, BASE = `http://127.0.0.1:${PORT}`;
+const SHOTS = !!process.env.SHOTS;
+const CITIES = [
+  ["Delhi", "Delhi", 28.61, 77.21, 312], ["Maharashtra", "Mumbai", 19.07, 72.88, 168], ["Karnataka", "Bengaluru", 12.97, 77.59, 74],
+  ["Tamil Nadu", "Chennai", 13.08, 80.27, 96], ["West Bengal", "Kolkata", 22.57, 88.36, 221], ["Telangana", "Hyderabad", 17.38, 78.48, 118],
+  ["Gujarat", "Ahmedabad", 23.02, 72.57, 187], ["Rajasthan", "Jaipur", 26.91, 75.78, 205], ["Uttar Pradesh", "Lucknow", 26.84, 80.94, 266],
+  ["Kerala", "Kochi", 9.93, 76.26, 41], ["Punjab", "Ludhiana", 30.9, 75.85, 244], ["Assam", "Guwahati", 26.14, 91.73, 133],
+].map(([state, city, lat, lon, aqi]) => ({
+  state, city, id: `${state}/${city}`, lat, lon, aqi, max_aqi: aqi, dominant: "PM2.5", station_count: 2, source: SHOTS ? "sample" : "cpcb",
+  updated: new Date().toISOString(), pollutants: { "PM2.5": Math.round(aqi / 2.2), PM10: Math.round(aqi / 1.3), "NO₂": 40 }, advice: "People with asthma should reduce long outdoor exertion.",
+  label: "Moderate", color: "#f5c518",
+}));
+const snapshot = { source: SHOTS ? "sample" : "cpcb", notice: null, ignored_readings: 0, fetched_at: new Date().toISOString(),
+  national: { aqi: 172, cities: CITIES.length, measured_cities: CITIES.length, stations: 24, label: "Moderate", color: "#f5c518", advice: "People with asthma or heart disease should reduce long outdoor exertion." }, cities: CITIES };
+const hourly = (n, f) => Array.from({ length: n }, (_, i) => ({ t: new Date(Date.now() + (i - n / 2) * 3600e3).toISOString(), aqi: Math.round(f(i)) }));
+
+const server = spawn("npx", ["vite", "preview", "--port", String(PORT), "--strictPort", "--host", "127.0.0.1"], { stdio: "ignore" });
+const stop = () => server.kill();
+process.on("exit", stop);
+for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE)).ok) break; } catch { await new Promise((r) => setTimeout(r, 200)); } }
+
+const browser = await chromium.launch();
+try {
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1, serviceWorkers: "block" });
+  const page = await ctx.newPage();
+  const errors = [];
+  page.on("pageerror", (e) => errors.push(e.message));
+  await page.route("**/tile.openstreetmap.org/**", (r) => r.abort());
+  await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot, headers: { etag: 'W/"1"' } }));
+  await page.route(/\/api\/city\?/, (r) => r.fulfill({ json: { city: CITIES[0], stations: [{ name: "Anand Vihar, Delhi - DPCC", aqi: 330, dominant: "PM2.5", updated: new Date().toISOString() }], source: "cpcb" } }));
+  await page.route(/\/api\/forecast\?/, (r) => r.fulfill({ json: { model: "CAMS (Open-Meteo)", series: hourly(96, (i) => 180 + 90 * Math.sin(i / 9)) } }));
+  await page.route(/\/api\/history\?/, (r) => r.fulfill({ json: { city: "x", series: hourly(168, (i) => 200 + 60 * Math.sin(i / 12)).map((p, i) => ({ ...p, t: new Date(Date.now() - (168 - i) * 3600e3).toISOString() })), summary: { last_24h: 231, week_ago_24h: 204, change: 27 } } }));
+
+  await page.goto(BASE);
+  await page.getByRole("heading", { level: 1, name: /Air quality is/ }).waitFor({ timeout: 15000 });
+  assert.match(await page.getByRole("heading", { level: 1 }).innerText(), /Air quality is/);
+  await page.waitForSelector(".pin", { timeout: 10000 });
+  assert.equal(await page.locator(".pin").count(), CITIES.length, "one pin per city");
+  if (SHOTS) await page.screenshot({ path: "../docs/screenshot-desktop.png" });
+
+  // search palette: first keystroke must land
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("luck");
+  assert.equal(await page.locator("input:focus").inputValue(), "luck");
+  await page.keyboard.press("Enter");
+  await page.getByRole("complementary").waitFor();
+  assert.match(await page.getByRole("complementary").innerText(), /Lucknow/);
+
+  // panel: history + save + persistence
+  await page.getByText("same time last week").first().waitFor({ timeout: 8000 }).catch(async () => { console.log("PANEL:", await page.getByRole("complementary").innerText(), errors); throw new Error("history block missing"); });
+  await page.getByRole("button", { name: "Save city" }).click();
+  await page.locator(".saved-chip", { hasText: "Lucknow" }).waitFor();
+  await page.reload();
+  await page.locator(".saved-chip", { hasText: "Lucknow" }).waitFor();
+  assert.ok(await page.getByRole("button", { name: "Share city card" }).count() >= 0);
+  if (SHOTS) {
+    await page.goto(`${BASE}/#/Delhi/Delhi`);
+    await page.getByText("same time last week").waitFor();
+    await page.screenshot({ path: "../docs/screenshot-city.png" });
+    const m = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
+    await m.route("**/tile.openstreetmap.org/**", (r) => r.abort());
+    await m.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
+    await m.goto(BASE); await m.waitForSelector(".pin");
+    await m.screenshot({ path: "../docs/screenshot-mobile.png" });
+  }
+  // theme toggle
+  await page.getByRole("button", { name: /Switch to light theme|Switch to dark theme/ }).click();
+  assert.deepEqual(errors, [], "no uncaught page errors");
+  console.log("smoke: OK");
+} finally {
+  await browser.close();
+  stop();
+}

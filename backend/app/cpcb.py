@@ -177,7 +177,7 @@ def build_snapshot(records: list[dict], source: str = "cpcb", notice: str | None
                 "max_aqi": max((s["aqi"] for s in scored), default=None),
                 "dominant": dominant,
                 "station_count": len(group),
-                "source": "cpcb" if any(s["source"] == "cpcb" for s in group) else group[0]["source"],
+                "source": "cpcb" if any(s["source"] == "cpcb" for s in group) else ("openaq" if any(s["source"] == "openaq" for s in group) else group[0]["source"]),
                 "updated": updated,
                 "pollutants": {k: round(sum(v) / len(v), 1) for k, v in sums.items()},
                 **category(avg),
@@ -197,8 +197,8 @@ def build_snapshot(records: list[dict], source: str = "cpcb", notice: str | None
         "national": {
             "aqi": national,
             "cities": len(cities),
-            "measured_cities": sum(1 for c in cities if c["source"] == "cpcb"),
-            "stations": sum(1 for s in stations if s["source"] == "cpcb"),
+            "measured_cities": sum(1 for c in cities if c["source"] != "modelled"),
+            "stations": sum(1 for s in stations if s["source"] != "modelled"),
             **category(national),
         },
         "cities": cities,
@@ -253,12 +253,22 @@ async def load_snapshot() -> dict:
         located = {str(r.get("city", "")).strip() for r in records if has_coords(r)}
         await geo.resolve_many(sorted(cities - located))
         probing.cancel()
-        rows = records
-        try:  # fill cities CPCB is not publishing with clearly-marked modelled estimates
+        rows = list(records)
+        have = {str(r.get("city", "")).strip().lower() for r in records}
+        try:  # 2nd measured source (OpenAQ) for cities CPCB does not publish
+            from . import openaq
+            from .modelled import CITIES
+
+            todo = [(c, st, la, lo) for c, st, la, lo in CITIES if c.lower() not in have]
+            extra = await asyncio.wait_for(openaq.fetch_missing(todo), 30)
+            rows += extra
+            have |= {r["city"].lower() for r in extra}
+        except Exception as exc:
+            log.warning("OpenAQ gap-fill skipped (%s)", describe(exc))
+        try:  # whatever is still missing: clearly-marked modelled estimates
             from .modelled import fetch_missing
 
-            have = {str(r.get("city", "")).strip().lower() for r in records}
-            rows = records + await asyncio.wait_for(fetch_missing(have), 20)
+            rows += await asyncio.wait_for(fetch_missing(have), 20)
         except Exception as exc:
             log.warning("modelled gap-fill skipped (%s)", describe(exc))
         return build_snapshot(rows)

@@ -1,0 +1,15 @@
+# Pings the site so Render's free tier does not go to sleep (it sleeps after ~15 min idle).
+# Setup: repo Settings -> Secrets and variables -> Actions -> Variables -> add SITE_URL
+# (for example https://airsense-98y6.onrender.com). Without it this job does nothing.
+name: Keep alive
+on:
+  schedule: [{ cron: "*/10 * * * *" }]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  ping:
+    if: ${{ vars.SITE_URL != '' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Ping health endpoint
+        run: curl --fail --silent --show-error --retry 3 --retry-delay 20 --max-time 90 "${{ vars.SITE_URL }}/api/health"
