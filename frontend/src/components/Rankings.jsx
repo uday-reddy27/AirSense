@@ -32,7 +32,7 @@ export default function Rankings({ cities, selected, onSelect }) {
                 <span className="rank-n">{i + 1}</span>
                 <span className="grow">
                   <strong>{c.city}</strong>
-                  <small>{c.state}{c.dominant ? ` · ${c.dominant}` : ""}</small>
+                  <small>{c.state}{c.dominant ? ` · ${c.dominant}` : ""}{c.source === "modelled" ? " · modelled" : ""}</small>
                 </span>
                 <span className="rank-bar"><i style={{ width: `${Math.min(100, (c.aqi / 500) * 100)}%`, background: b.color }} /></span>
                 <span className="rank-aqi" style={{ color: ink(b.color) }}>{c.aqi}</span>

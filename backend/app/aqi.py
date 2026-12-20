@@ -34,6 +34,11 @@ ALIASES = {
 
 DISPLAY = {"PM2.5": "PM2.5", "PM10": "PM10", "NO2": "NO₂", "SO2": "SO₂", "CO": "CO", "OZONE": "O₃", "NH3": "NH₃"}
 
+# Readings above these are not physically plausible for outdoor air (ug/m3, CO in
+# mg/m3). Some state-board stations publish values like CO = 30-50, which is a
+# unit or sensor error and would otherwise pin a whole city at AQI 500.
+MAX_PLAUSIBLE = {"PM2.5": 1500, "PM10": 3000, "NO2": 2000, "SO2": 2000, "CO": 20, "OZONE": 1000, "NH3": 5000}
+
 CATEGORIES = [
     (50, "Good", "#2fd27a"),
     (100, "Satisfactory", "#a6d93f"),

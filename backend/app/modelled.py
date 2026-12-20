@@ -77,13 +77,13 @@ def to_records(batch: list[tuple[str, str, float, float]], payload) -> list[dict
             rows.append({
                 "state": state, "city": city, "station": f"{city} (modelled grid)",
                 "last_update": stamp, "pollutant_id": pid, "avg_value": f"{value:.2f}",
-                "latitude": str(lat), "longitude": str(lon),
+                "latitude": str(lat), "longitude": str(lon), "_src": "modelled",
             })
     return rows
 
 
-async def fetch_modelled(reason: str) -> dict:
-    batches = [CITIES[i:i + BATCH] for i in range(0, len(CITIES), BATCH)]
+async def fetch_rows(cities: list[tuple[str, str, float, float]]) -> list[dict]:
+    batches = [cities[i:i + BATCH] for i in range(0, len(cities), BATCH)]
     async with httpx.AsyncClient(timeout=httpx.Timeout(25.0, connect=10.0)) as client:
 
         async def one(batch):
@@ -100,6 +100,17 @@ async def fetch_modelled(reason: str) -> dict:
     if not rows:
         first = next((r for r in results if isinstance(r, BaseException)), RuntimeError("no modelled data"))
         raise first
+    return rows
+
+
+async def fetch_missing(exclude: set[str]) -> list[dict]:
+    """Modelled rows for every listed city whose (lower-case) name is not in ``exclude``."""
+    todo = [c for c in CITIES if c[0].lower() not in exclude]
+    return await fetch_rows(todo) if todo else []
+
+
+async def fetch_modelled(reason: str) -> dict:
+    rows = await fetch_rows(CITIES)
     notice = (f"Live CPCB readings could not be fetched by the server ({reason}). "
               "Showing modelled estimates (Open-Meteo CAMS), not station measurements.")
     return build_snapshot(rows, source="modelled", notice=notice)

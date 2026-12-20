@@ -477,3 +477,61 @@ def test_requests_identify_with_a_browser_style_user_agent(monkeypatch, real_pro
     asyncio.run(cpcb.fetch_records("k"))
     asyncio.run(real_probe("k"))
     assert len(seen) == 2 and all(ua.startswith("Mozilla/5.0") and "AirSense" in ua for ua in seen)
+
+
+# ---- implausible readings and hybrid coverage ----------------------------------
+
+def test_implausible_co_is_ignored_not_scored():
+    rows = [dict(r) for r in REAL_ROWS] + [dict(REAL_ROWS[0], pollutant_id="CO", min_value="30", max_value="50", avg_value="44")]
+    snap = cpcb.build_snapshot(rows)
+    st = snap["stations"][0]
+    assert "CO" not in st["readings"] and st["aqi"] == 167 and st["dominant"] == "PM2.5"
+    assert snap["ignored_readings"] == 1
+    # a believable CO value is still used
+    ok = cpcb.build_snapshot([dict(REAL_ROWS[0], pollutant_id="CO", avg_value="1.4")] + REAL_ROWS)
+    assert ok["stations"][0]["readings"]["CO"] == 1.4 and ok["ignored_readings"] == 0
+
+
+def test_hybrid_fills_missing_cities_with_modelled(monkeypatch, real_fetch_missing):
+    from app import modelled
+
+    monkeypatch.setenv("DATA_GOV_API_KEY", "k")
+    asked = []
+
+    def handler(request):
+        lats = request.url.params["latitude"].split(",")
+        asked.extend(lats)
+        return httpx.Response(200, json=_meteo_payload(len(lats)))
+
+    async def fake_fetch(key):
+        return _cpcb_rows(3) + REAL_ROWS  # Delhi (3 stations) + Anantapur
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(modelled.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    monkeypatch.setattr(cpcb, "fetch_records", fake_fetch)
+    monkeypatch.setattr(modelled, "fetch_missing", real_fetch_missing)
+    snap = asyncio.run(cpcb.load_snapshot())
+    by = {c["city"]: c for c in snap["cities"]}
+    assert snap["source"] == "cpcb"
+    assert by["Delhi"]["source"] == "cpcb" and by["Anantapur"]["source"] == "cpcb"
+    assert by["Mumbai"]["source"] == "modelled" and by["Mumbai"]["aqi"] is not None
+    assert "28.6139" not in asked and "19.076" in asked  # Delhi is measured, so not requested from the model
+    assert snap["national"]["measured_cities"] == 2 and snap["national"]["stations"] == 4
+    assert snap["national"]["cities"] == len(snap["cities"]) > 50
+
+
+def test_gap_fill_failure_keeps_live_data(monkeypatch):
+    from app import modelled
+
+    monkeypatch.setenv("DATA_GOV_API_KEY", "k")
+
+    async def fake_fetch(key):
+        return REAL_ROWS
+
+    async def broken(exclude):
+        raise httpx.ConnectError("open-meteo down")
+
+    monkeypatch.setattr(cpcb, "fetch_records", fake_fetch)
+    monkeypatch.setattr(modelled, "fetch_missing", broken)
+    snap = asyncio.run(cpcb.load_snapshot())
+    assert snap["source"] == "cpcb" and [c["city"] for c in snap["cities"]] == ["Anantapur"]
