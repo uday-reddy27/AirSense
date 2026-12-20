@@ -4,7 +4,7 @@ import { createRequire } from "node:module";
 import { spawn } from "node:child_process";
 import assert from "node:assert/strict";
 const require = createRequire(import.meta.url);
-const { chromium } = require("playwright");
+const { chromium } = require(process.env.PW_PATH || "playwright");
 
 const PORT = 4173, BASE = `http://127.0.0.1:${PORT}`;
 const SHOTS = !!process.env.SHOTS;
@@ -29,12 +29,13 @@ for (let i = 0; i < 50; i++) { try { if ((await fetch(BASE)).ok) break; } catch 
 
 const browser = await chromium.launch();
 try {
-  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1, serviceWorkers: "block" });
+  const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, deviceScaleFactor: SHOTS ? 2 : 1, serviceWorkers: "block", permissions: ["geolocation"], geolocation: { latitude: 26.85, longitude: 80.95 } });
   const page = await ctx.newPage();
   const errors = [];
   page.on("pageerror", (e) => errors.push(e.message));
   await page.route("**/tile.openstreetmap.org/**", (r) => r.abort());
   await page.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot, headers: { etag: 'W/"1"' } }));
+  await page.route(/\/api\/nearest\?/, (r) => r.fulfill({ json: { city: CITIES.find((c) => c.city === "Lucknow"), distance_km: 1.2 } }));
   await page.route(/\/api\/city\?/, (r) => r.fulfill({ json: { city: CITIES[0], stations: [{ name: "Anand Vihar, Delhi - DPCC", aqi: 330, dominant: "PM2.5", updated: new Date().toISOString() }], source: "cpcb" } }));
   await page.route(/\/api\/forecast\?/, (r) => r.fulfill({ json: { model: "CAMS (Open-Meteo)", series: hourly(96, (i) => 180 + 90 * Math.sin(i / 9)) } }));
   await page.route(/\/api\/history\?/, (r) => r.fulfill({ json: { city: "x", series: hourly(168, (i) => 200 + 60 * Math.sin(i / 12)).map((p, i) => ({ ...p, t: new Date(Date.now() - (168 - i) * 3600e3).toISOString() })), summary: { last_24h: 231, week_ago_24h: 204, change: 27 } } }));
@@ -44,7 +45,7 @@ try {
   assert.match(await page.getByRole("heading", { level: 1 }).innerText(), /Air quality is/);
   await page.waitForSelector(".pin", { timeout: 10000 });
   assert.equal(await page.locator(".pin").count(), CITIES.length, "one pin per city");
-  if (SHOTS) await page.screenshot({ path: "../docs/screenshot-desktop.png" });
+  if (SHOTS) await page.waitForTimeout(900); await page.screenshot({ path: "../docs/screenshot-desktop.png" });
 
   // search palette: first keystroke must land
   await page.keyboard.press("Control+k");
@@ -68,9 +69,41 @@ try {
     const m = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
     await m.route("**/tile.openstreetmap.org/**", (r) => r.abort());
     await m.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
-    await m.goto(BASE); await m.waitForSelector(".pin");
+    await m.goto(BASE); await m.waitForSelector(".pin"); await m.waitForTimeout(900); // let entrance animations finish
     await m.screenshot({ path: "../docs/screenshot-mobile.png" });
   }
+  // rankings filters
+  const rows = () => page.locator(".rank-row").count();
+  const all = await rows();
+  await page.getByLabel("Filter cities by name").fill("lu");
+  assert.ok((await rows()) < all && (await rows()) >= 2, "text filter narrows the list"); // Lucknow, Ludhiana
+  await page.getByLabel("Filter cities by name").fill("zzzz");
+  await page.getByText("No cities match these filters.").waitFor();
+  await page.getByRole("button", { name: "Reset" }).click();
+  assert.equal(await rows(), all);
+  await page.getByLabel("Filter by state").selectOption("Kerala");
+  assert.equal(await rows(), 1);
+  await page.getByRole("button", { name: "Reset" }).click();
+
+  // compare tray
+  await page.getByRole("button", { name: "Add to comparison" }).click();
+  await page.getByText("Add one more city").waitFor();
+  await page.locator(".rank-row", { hasText: "Ludhiana" }).click();
+  await page.getByRole("button", { name: "Add to comparison" }).click();
+  await page.getByText("Current readings, same scale.").waitFor();
+  assert.equal(await page.locator(".cmp-col.head").count(), 2);
+  if (SHOTS) { await page.locator(".compare").scrollIntoViewIfNeeded(); await page.screenshot({ path: "../docs/screenshot-compare.png" }); }
+  await page.getByRole("button", { name: "Clear" }).first().click();
+
+  // near me
+  await page.getByRole("button", { name: "Show the city nearest to me" }).click();
+  await page.getByText(/Closest city with data: Lucknow, 1 km away/).waitFor();
+
+  // a11y basics
+  assert.equal(await page.locator("a.skip").count(), 1);
+  await page.locator("summary", { hasText: "How to read the AQI colours" }).click();
+  await page.getByText("Minimal impact").waitFor();
+
   // theme toggle
   await page.getByRole("button", { name: /Switch to light theme|Switch to dark theme/ }).click();
   assert.deepEqual(errors, [], "no uncaught page errors");

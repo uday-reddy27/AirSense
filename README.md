@@ -21,6 +21,7 @@ Live air quality across India. Real-time readings from CPCB monitoring stations,
 - **City detail**: pollutant breakdown, per-station readings, and a 48 h history + 48 h forecast chart (Open-Meteo CAMS model, no key needed).
 - **Fuller coverage**: cities missing from the CPCB feed are filled from [OpenAQ](https://openaq.org) station data (optional free key), and only then from clearly-marked modelled estimates (dashed pins).
 - **History**: hourly snapshots are stored in SQLite, giving a past-week trend and "this 24 h vs the same time last week" for each city.
+- **Rankings filters, Near me, compare**: filter by category, state or name; jump to the closest city from your location; compare up to three cities side by side.
 - **Saved cities, alerts, sharing**: star cities, get a browser notification when one rises past your AQI threshold (while the app is open), and share a generated image card or link.
 - **Installable PWA** with an offline app shell and the last snapshot cached.
 - **Light and dark themes**, mobile bottom-sheet layout, keyboard accessible, respects reduced motion.
@@ -71,6 +72,8 @@ flowchart LR
 
 Source priority per city: **CPCB → OpenAQ → modelled**. Every record carries a source tag and the UI labels it.
 
+- Responses follow typed schemas (`backend/app/schemas.py`, published at `/api/openapi.json`); the frontend client (`frontend/src/api.js`) adds timeouts, retries with backoff and normalised errors. Every response carries `X-Request-ID` and `Server-Timing`.
+- The snapshot is serialised once per refresh and per-city lookups are indexed, so polls cost almost nothing.
 - A background task refreshes CPCB data every `REFRESH_SECONDS`; users always read from memory, never wait on the upstream.
 - Concurrent requests share one upstream fetch; stale data is served if CPCB is briefly down.
 - `/api/snapshot` uses ETags, so unchanged polls return `304` with no body; responses are gzip-compressed.
@@ -82,6 +85,7 @@ Source priority per city: **CPCB → OpenAQ → modelled**. Every record carries
 | `GET /api/city?state=&city=` | One city plus its stations |
 | `GET /api/forecast?state=&city=` | 48 h history + 48 h forecast (modelled) |
 | `GET /api/history?state=&city=&hours=` | Stored hourly AQI and week-over-week summary |
+| `GET /api/nearest?lat=&lon=` | Closest city with data to a point |
 | `GET /api/health` | Liveness and data age |
 | `GET /api/docs` | Interactive API docs |
 

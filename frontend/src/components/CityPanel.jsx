@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { X, TrendingUp, TrendingDown, Minus, MapPin, Star, Share2 } from "lucide-react";
+import { X, TrendingUp, TrendingDown, Minus, MapPin, Star, Share2, GitCompareArrows } from "lucide-react";
 import Gauge from "./Gauge";
 import Chart from "./Chart";
 import Trend from "./Trend";
@@ -48,7 +48,7 @@ function Outlook({ data }) {
   );
 }
 
-export default function CityPanel({ city, onClose, saved, onToggleSave }) {
+export default function CityPanel({ city, onClose, saved, onToggleSave, comparing, onToggleCompare }) {
   const [detail, setDetail] = useState(null);
   const [hist, setHist] = useState(null);
   const [shareMsg, setShareMsg] = useState("");
@@ -82,6 +82,7 @@ export default function CityPanel({ city, onClose, saved, onToggleSave }) {
           <p className="muted"><MapPin size={13} aria-hidden /> {city.state} · {city.station_count} station{city.station_count === 1 ? "" : "s"} · {timeAgo(city.updated)}</p>
         </div>
         <div className="head-actions">
+          <button className={`icon-btn${comparing ? " on" : ""}`} onClick={onToggleCompare} aria-pressed={comparing} aria-label={comparing ? "Remove from comparison" : "Add to comparison"} title="Compare"><GitCompareArrows size={18} /></button>
           <button className={`icon-btn${saved ? " on" : ""}`} onClick={onToggleSave} aria-pressed={saved} aria-label={saved ? "Remove from saved cities" : "Save city"} title={saved ? "Saved" : "Save city"}><Star size={18} fill={saved ? "currentColor" : "none"} /></button>
           <button className="icon-btn" onClick={async () => { const r = await shareCity(city); setShareMsg(r === "copied" ? "Link copied" : r === "downloaded" ? "Card downloaded" : ""); setTimeout(() => setShareMsg(""), 2500); }} aria-label="Share city card" title="Share"><Share2 size={18} /></button>
           <button className="icon-btn" onClick={onClose} aria-label="Close details"><X size={18} /></button>
