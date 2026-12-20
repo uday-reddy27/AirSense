@@ -191,7 +191,10 @@ def build_snapshot(records: list[dict], source: str = "cpcb", notice: str | None
     cities.sort(key=lambda c: (c["aqi"] is None, -(c["aqi"] or 0)))
     stations.sort(key=lambda s: (s["aqi"] is None, -(s["aqi"] or 0)))
     scored_cities = [c for c in cities if c["aqi"] is not None]
-    national = round(sum(c["aqi"] for c in scored_cities) / len(scored_cities)) if scored_cities else None
+    # The headline number is a measured average; modelled estimates only stand in when nothing is measured.
+    measured = [c for c in scored_cities if c["source"] != "modelled"]
+    pool = measured or scored_cities
+    national = round(sum(c["aqi"] for c in pool) / len(pool)) if pool else None
 
     return {
         "source": source,
@@ -200,6 +203,7 @@ def build_snapshot(records: list[dict], source: str = "cpcb", notice: str | None
         "fetched_at": datetime.now(timezone.utc).isoformat(),
         "national": {
             "aqi": national,
+            "basis": "measured" if measured else "modelled",
             "cities": len(cities),
             "measured_cities": sum(1 for c in cities if c["source"] != "modelled"),
             "stations": sum(1 for s in stations if s["source"] != "modelled"),
@@ -264,7 +268,7 @@ async def load_snapshot() -> dict:
             from .modelled import CITIES
 
             todo = [(c, st, la, lo) for c, st, la, lo in CITIES if c.lower() not in have]
-            extra = await asyncio.wait_for(openaq.fetch_missing(todo), 30)
+            extra = await asyncio.wait_for(openaq.fetch_missing(todo, budget=30), 45)
             rows += extra
             have |= {r["city"].lower() for r in extra}
         except Exception as exc:

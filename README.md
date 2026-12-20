@@ -70,7 +70,7 @@ flowchart LR
   A -.rate limit per IP.-> B
 ```
 
-Source priority per city: **CPCB → OpenAQ → modelled**. Every record carries a source tag and the UI labels it.
+Source priority per city: **CPCB → OpenAQ → modelled**. Every record carries a source tag and the UI labels it. The headline national average and the most/least polluted tiles use measured cities only. OpenAQ calls are paced under the free rate limit, cached for 30 min, and a city keeps its last good reading for up to 4 h if OpenAQ hiccups.
 
 - Responses follow typed schemas (`backend/app/schemas.py`, published at `/api/openapi.json`); the frontend client (`frontend/src/api.js`) adds timeouts, retries with backoff and normalised errors. Every response carries `X-Request-ID` and `Server-Timing`.
 - The snapshot is serialised once per refresh and per-city lookups are indexed, so polls cost almost nothing.
