@@ -85,3 +85,17 @@ def test_openaq_fills_nearby_city_with_fresh_stations_only(monkeypatch):
     delhi = snap["cities"][0]
     assert delhi["source"] == "openaq" and delhi["aqi"] is not None
     assert snap["national"]["measured_cities"] == 1
+
+
+def test_parse_time_accepts_openaq_iso_utc_and_keeps_ist_feed_format():
+    assert cpcb.parse_time("2026-12-20T09:00:00Z") == datetime(2026, 12, 20, 9, 0, tzinfo=timezone.utc)
+    assert cpcb.parse_time("20-12-2026 10:00:00").utcoffset() == timedelta(hours=5, minutes=30)
+    assert cpcb.parse_time("garbage") is None and cpcb.parse_time(None) is None
+
+
+def test_openaq_city_gets_an_update_time():
+    rows = openaq.to_records("Telangana", "Hyderabad", {"id": 9, "name": "S", "coordinates": {"latitude": 17.4, "longitude": 78.5},
+                             "sensors": [{"id": 1, "parameter": {"name": "pm25", "units": "µg/m³"}}, {"id": 2, "parameter": {"name": "pm10", "units": "µg/m³"}}, {"id": 3, "parameter": {"name": "no2", "units": "µg/m³"}}]},
+                             [{"sensorsId": i, "value": v, "datetime": {"utc": "2026-12-20T09:00:00Z"}} for i, v in ((1, 30), (2, 70), (3, 20))])
+    city = cpcb.build_snapshot(rows)["cities"][0]
+    assert city["updated"] is not None and city["source"] == "openaq"
