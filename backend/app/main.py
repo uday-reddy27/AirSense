@@ -5,6 +5,8 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -14,7 +16,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import cpcb, forecast, history
+from . import cpcb, forecast, history, openaq
+from . import schemas as S
 from .cache import SwrCache
 from .ratelimit import RateLimiter
 
@@ -52,7 +55,9 @@ async def lifespan(_: FastAPI):
         task.cancel()
 
 
-app = FastAPI(title="AirSense API", version="2.0.0", lifespan=lifespan, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
+VERSION = "2.1.0"
+
+app = FastAPI(title="AirSense API", version=VERSION, description="Live India AQI (CPCB, OpenAQ, modelled), forecast and history.", lifespan=lifespan, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 app.add_middleware(GZipMiddleware, minimum_size=800)
 app.add_middleware(
     CORSMiddleware,
@@ -76,7 +81,10 @@ async def rate_limit(request: Request, call_next):
 
 @app.middleware("http")
 async def headers(request: Request, call_next):
+    t0 = time.perf_counter()
     response = await call_next(request)
+    response.headers["X-Request-ID"] = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+    response.headers["Server-Timing"] = "app;dur=%.1f" % ((time.perf_counter() - t0) * 1000)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     path = request.url.path
@@ -102,16 +110,43 @@ async def current() -> dict:
         raise HTTPException(503, f"Air quality feed is temporarily unavailable ({type(exc).__name__})", headers={"Retry-After": "10"}) from None
 
 
-def _find_city(snap: dict, state: str, city: str) -> dict:
-    for c in snap["cities"]:
-        if c["state"].lower() == state.lower() and c["city"].lower() == city.lower():
-            return c
-    raise HTTPException(404, "City not found")
+class View:
+    """Per-snapshot derived data, built once per refresh instead of per request."""
+
+    def __init__(self, snap: dict):
+        self.snap = snap
+        self.by_name = {(c["state"].lower(), c["city"].lower()): c for c in snap["cities"]}
+        self.stations: dict[str, list[dict]] = {}
+        for s in snap["stations"]:
+            self.stations.setdefault(f'{s["state"]}/{s["city"]}', []).append(s)
+        self.etag = f'W/"{snap["fetched_at"]}"'
+        keys = ("source", "notice", "ignored_readings", "fetched_at", "national", "cities")
+        self.body = JSONResponse({k: snap[k] for k in keys}).body  # serialised once, reused by every poll
+        self.located = [c for c in snap["cities"] if c["lat"] is not None and c["aqi"] is not None]
 
 
-@app.get("/api/health")
+_view: View | None = None
+
+
+async def view() -> View:
+    global _view
+    snap = await current()
+    if _view is None or _view.snap is not snap:
+        _view = View(snap)
+    return _view
+
+
+def _find_city(v: View, state: str, city: str) -> dict:
+    try:
+        return v.by_name[(state.lower(), city.lower())]
+    except KeyError:
+        raise HTTPException(404, "City not found") from None
+
+
+@app.get("/api/health", response_model=S.Health)
 async def health():
     return {
+        "version": VERSION,
         "status": "ok",
         "snapshot_age_s": snapshot_cache.age,
         "live": bool(os.getenv("DATA_GOV_API_KEY")),
@@ -122,29 +157,25 @@ async def health():
     }
 
 
-@app.get("/api/snapshot")
+@app.get("/api/snapshot", response_model=S.Snapshot, responses={304: {"description": "Not modified"}, 503: {"model": S.ErrorBody}})
 async def get_snapshot(request: Request):
-    """National overview plus every city (no per-station detail)."""
-    snap = await current()
-    etag = f'W/"{snap["fetched_at"]}"'
-    if request.headers.get("if-none-match") == etag:
-        return Response(status_code=304, headers={"ETag": etag})
-    body = {k: snap[k] for k in ("source", "notice", "ignored_readings", "fetched_at", "national", "cities")}
-    return JSONResponse(body, headers={"ETag": etag})
+    """National overview plus every city. ETag-aware, body is pre-serialised."""
+    v = await view()
+    if request.headers.get("if-none-match") == v.etag:
+        return Response(status_code=304, headers={"ETag": v.etag})
+    return Response(v.body, media_type="application/json", headers={"ETag": v.etag})
 
 
-@app.get("/api/city")
+@app.get("/api/city", response_model=S.CityDetail, responses={404: {"model": S.ErrorBody}})
 async def get_city(state: str = Query(max_length=80), city: str = Query(max_length=80)):
-    snap = await current()
-    c = _find_city(snap, state, city)
-    stations = [s for s in snap["stations"] if s["state"] == c["state"] and s["city"] == c["city"]]
-    return {"city": c, "stations": stations, "source": snap["source"]}
+    v = await view()
+    c = _find_city(v, state, city)
+    return {"city": c, "stations": v.stations.get(c["id"], []), "source": v.snap["source"]}
 
 
-@app.get("/api/forecast")
+@app.get("/api/forecast", response_model=S.Forecast, responses={404: {"model": S.ErrorBody}, 502: {"model": S.ErrorBody}})
 async def get_forecast(state: str = Query(max_length=80), city: str = Query(max_length=80)):
-    snap = await current()
-    c = _find_city(snap, state, city)
+    c = _find_city(await view(), state, city)
     if c["lat"] is None:
         raise HTTPException(404, "No coordinates for this city yet")
     try:
@@ -153,11 +184,25 @@ async def get_forecast(state: str = Query(max_length=80), city: str = Query(max_
         raise HTTPException(502, "Forecast provider is temporarily unavailable") from None
 
 
-@app.get("/api/history")
+@app.get("/api/nearest", response_model=S.Nearest, responses={404: {"model": S.ErrorBody}})
+async def get_nearest(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-180, le=180), max_km: float = Query(150, gt=0, le=1000)):
+    """Closest city with data to a point (powers 'Near me'). Prefers measured over modelled when within 15 km of each other."""
+    v = await view()
+    ranked = sorted(((openaq.km(lat, lon, c["lat"], c["lon"]), c) for c in v.located), key=lambda t: t[0])
+    if not ranked or ranked[0][0] > max_km:
+        raise HTTPException(404, "No monitored city within %d km" % max_km)
+    best = ranked[0]
+    for d, c in ranked[1:4]:
+        if best[1]["source"] == "modelled" and c["source"] != "modelled" and d - best[0] <= 15:
+            best = (d, c)
+            break
+    return {"city": best[1], "distance_km": round(best[0], 1)}
+
+
+@app.get("/api/history", response_model=S.History, responses={404: {"model": S.ErrorBody}})
 async def get_history(state: str = Query(max_length=80), city: str = Query(max_length=80), hours: int = Query(168, ge=6, le=720)):
     """Stored hourly AQI for a city plus last-24h vs same-24h-a-week-ago."""
-    snap = await current()
-    c = _find_city(snap, state, city)
+    c = _find_city(await view(), state, city)
     return {"city": c["id"], **await history.get(c["id"], hours)}
 
 

@@ -1,10 +1,14 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Moon, Sun, Search as SearchIcon, Radio, AlertTriangle, Wind, Bell, BellOff, Star } from "lucide-react";
+import { Moon, Sun, Search as SearchIcon, Radio, AlertTriangle, Wind, Bell, BellOff, Star, LocateFixed } from "lucide-react";
 import Gauge from "./components/Gauge";
 import Rankings from "./components/Rankings";
 import CityPanel from "./components/CityPanel";
 import Search from "./components/Search";
-import { SCALE, band, cityKey, crossings, ink, notify, timeAgo, usePrefs, useSnapshot } from "./lib";
+import Compare from "./components/Compare";
+import Guide from "./components/Guide";
+import Toasts from "./components/Toasts";
+import ErrorBoundary from "./components/ErrorBoundary";
+import { SCALE, api, band, cityKey, crossings, ink, notify, timeAgo, usePrefs, useSnapshot } from "./lib";
 
 const IndiaMap = lazy(() => import("./components/IndiaMap"));
 
@@ -51,6 +55,9 @@ export default function App() {
   const prefs = usePrefs();
   const [alerts, setAlerts] = useState([]);
   const prevAqi = useRef(new Map());
+  const [toasts, setToasts] = useState([]);
+  const [compareIds, setCompareIds] = useState([]);
+  const [locating, setLocating] = useState(false);
   const [perm, setPerm] = useState(() => ("Notification" in window ? Notification.permission : "unsupported"));
 
   // Re-render every 30 s so "x min ago" labels stay honest between polls.
@@ -79,10 +86,42 @@ export default function App() {
     hits.forEach((c) => notify(`${c.city}: AQI ${c.aqi}`, `${band(c.aqi).label}. ${c.advice}`));
   }, [cities, prefs.favs, prefs.threshold]);
 
+  const select = useCallback((c) => { location.hash = `#/${encodeURIComponent(c.state)}/${encodeURIComponent(c.city)}`; }, []);
+  const toast = useCallback((text, kind) => {
+    const id = Math.random().toString(36).slice(2);
+    setToasts((t) => [...t.slice(-2), { id, text, kind }]);
+    setTimeout(() => setToasts((t) => t.filter((x) => x.id !== id)), 5000);
+  }, []);
+  const dismissToast = (id) => setToasts((t) => t.filter((x) => x.id !== id));
+
+  const toggleCompare = (id) => setCompareIds((ids) => {
+    if (ids.includes(id)) return ids.filter((x) => x !== id);
+    if (ids.length >= 3) { toast("You can compare up to three cities."); return ids; }
+    return [...ids, id];
+  });
+  const compared = useMemo(() => compareIds.map((id) => cities.find((c) => c.id === id)).filter(Boolean), [compareIds, cities]);
+
+  const nearMe = useCallback(() => {
+    if (!("geolocation" in navigator)) { toast("Your browser can't share a location.", "err"); return; }
+    setLocating(true);
+    navigator.geolocation.getCurrentPosition(
+      async ({ coords }) => {
+        try {
+          const { city, distance_km } = await api.nearest(coords.latitude, coords.longitude);
+          select(city);
+          toast(`Closest city with data: ${city.city}, ${distance_km < 1 ? "<1" : Math.round(distance_km)} km away${city.source === "modelled" ? " (modelled estimate)" : ""}.`);
+        } catch (e) {
+          toast(e.status === 404 ? "No monitored city near you. Try the search." : e.message, "err");
+        } finally { setLocating(false); }
+      },
+      (err) => { setLocating(false); toast(err.code === 1 ? "Location permission was denied." : "Couldn't get your location.", "err"); },
+      { timeout: 10000, maximumAge: 300000 },
+    );
+  }, [toast, select]);
+
   const askPermission = async () => { if ("Notification" in window) setPerm(await Notification.requestPermission()); };
   const saved = useMemo(() => prefs.favs.map((id) => cities.find((c) => c.id === id)).filter(Boolean), [prefs.favs, cities]);
 
-  const select = useCallback((c) => { location.hash = `#/${encodeURIComponent(c.state)}/${encodeURIComponent(c.city)}`; }, []);
   const close = useCallback(() => { history.pushState("", document.title, location.pathname + location.search); setSelKey(null); }, []);
 
   const accent = band(selected ? selected.aqi : data?.national.aqi).color;
@@ -99,6 +138,7 @@ export default function App() {
 
   return (
     <div className="app">
+      <a className="skip" href="#main">Skip to content</a>
       <div className="ambient" aria-hidden />
       <header className="top">
         <a className="brand" href="#/" onClick={close}>
@@ -111,6 +151,7 @@ export default function App() {
           <kbd>⌘K</kbd>
         </button>
         <div className="top-right">
+          <button className="icon-btn" onClick={nearMe} disabled={locating} aria-label="Show the city nearest to me" title="Near me"><LocateFixed size={18} className={locating ? "spin" : ""} /></button>
           {data && (
             <span className="live" title={`Checked ${timeAgo(new Date(lastCheck).toISOString())}`}>
               <Radio size={14} aria-hidden /> {data.source === "cpcb" ? "Live" : data.source === "sample" ? "Sample" : "Modelled"}
@@ -165,7 +206,7 @@ export default function App() {
         </section>
       )}
 
-      <main>
+      <main id="main">
         <section className="hero">
           <div className="card hero-main">
             <div className="hero-copy">
@@ -195,13 +236,22 @@ export default function App() {
 
         <section className="workspace">
           <div className="map-card card">
-            <Suspense fallback={<div className="skeleton fill" />}>
-              {loading && !data ? <div className="skeleton fill" /> : <IndiaMap cities={cities} selected={selKey} onSelect={select} theme={theme} />}
-            </Suspense>
-            {selected && <CityPanel key={selected.id} city={selected} onClose={close} saved={prefs.favs.includes(selected.id)} onToggleSave={() => prefs.toggle(selected.id)} />}
+            <ErrorBoundary inline label="The map could not be shown.">
+              <Suspense fallback={<div className="skeleton fill" />}>
+                {loading && !data ? <div className="skeleton fill" /> : <IndiaMap cities={cities} selected={selKey} onSelect={select} theme={theme} />}
+              </Suspense>
+            </ErrorBoundary>
+            {selected && (
+              <ErrorBoundary inline label="Details could not be shown.">
+                <CityPanel key={selected.id} city={selected} onClose={close} saved={prefs.favs.includes(selected.id)} onToggleSave={() => prefs.toggle(selected.id)} comparing={compareIds.includes(selected.id)} onToggleCompare={() => toggleCompare(selected.id)} />
+              </ErrorBoundary>
+            )}
           </div>
           {loading && !data ? <div className="card skeleton" style={{ minHeight: 420 }} /> : <Rankings cities={cities} selected={selKey} onSelect={select} />}
         </section>
+
+        <Compare cities={compared} onRemove={toggleCompare} onClear={() => setCompareIds([])} onOpen={select} />
+        <Guide />
       </main>
 
       <footer className="foot">
@@ -212,6 +262,7 @@ export default function App() {
         <p>AQI here is an instant estimate on the India National AQI scale from hourly values. The official CPCB bulletin uses 24-hour averages, so numbers can differ. Not for medical or emergency decisions.</p>
       </footer>
 
+      <Toasts items={toasts} onDismiss={dismissToast} />
       <Search open={searchOpen} onClose={() => setSearchOpen(false)} cities={cities} onPick={select} />
     </div>
   );

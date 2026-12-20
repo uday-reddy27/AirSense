@@ -1,4 +1,7 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
+import { api } from "./api";
+
+export { api };
 
 export const SCALE = [
   { max: 50, label: "Good", color: "#2fd27a" },
@@ -28,22 +31,6 @@ export function timeAgo(iso) {
 
 export const cityKey = (c) => `${c.state}/${c.city}`;
 
-async function getJson(url, signal) {
-  const r = await fetch(url, { signal });
-  if (!r.ok) {
-    let detail = `${r.status}`;
-    try { detail = (await r.json()).detail || detail; } catch { /* not json */ }
-    throw new Error(detail);
-  }
-  return r.json();
-}
-
-export const api = {
-  city: (c, s) => getJson(`/api/city?state=${encodeURIComponent(c.state)}&city=${encodeURIComponent(c.city)}`, s),
-  history: (c, s) => getJson(`/api/history?state=${encodeURIComponent(c.state)}&city=${encodeURIComponent(c.city)}`, s),
-  forecast: (c, s) => getJson(`/api/forecast?state=${encodeURIComponent(c.state)}&city=${encodeURIComponent(c.city)}`, s),
-};
-
 /** Poll the snapshot with ETag revalidation; pauses while the tab is hidden. */
 export function useSnapshot(intervalMs = 60000) {
   const [state, setState] = useState({ data: null, error: null, loading: true, lastCheck: null });
@@ -58,19 +45,13 @@ export function useSnapshot(intervalMs = 60000) {
     async function tick() {
       if (document.hidden) { schedule(); return; }
       try {
-        const headers = etag.current ? { "If-None-Match": etag.current } : {};
-        const r = await fetch("/api/snapshot", { headers, signal: ctl.signal });
-        if (r.status === 304) {
+        const res = await api.snapshot({ etag: etag.current, signal: ctl.signal });
+        if (res.notModified) {
           if (alive) setState((s) => ({ ...s, lastCheck: Date.now(), error: null }));
-        } else if (r.ok) {
-          etag.current = r.headers.get("etag");
-          const data = await r.json();
-          gotData.current = true;
-          if (alive) setState({ data, error: null, loading: false, lastCheck: Date.now() });
         } else {
-          let msg = `Server returned ${r.status}`;
-          try { msg = (await r.json()).detail || msg; } catch { /* ignore */ }
-          throw new Error(msg);
+          etag.current = res.etag;
+          gotData.current = true;
+          if (alive) setState({ data: res.data, error: null, loading: false, lastCheck: Date.now() });
         }
       } catch (e) {
         if (alive && e.name !== "AbortError") setState((s) => ({ ...s, error: e.message, loading: false }));
@@ -171,4 +152,21 @@ export async function shareCity(city) {
   try { await navigator.clipboard.writeText(`${text} ${url}`); return "copied"; } catch { /* fall through */ }
   if (blob) { const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = file.name; a.click(); return "downloaded"; }
   return "failed";
+}
+
+/** Run an async loader whenever `deps` change; aborts stale requests. */
+export function useAsync(load, deps) {
+  const [state, setState] = useState({ status: "loading" });
+  const run = useCallback(() => {
+    const ctl = new AbortController();
+    setState({ status: "loading" });
+    load(ctl.signal).then(
+      (data) => !ctl.signal.aborted && setState({ status: "ok", data }),
+      (error) => error.name !== "AbortError" && setState({ status: "error", error }),
+    );
+    return () => ctl.abort();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, deps);
+  useEffect(run, [run]);
+  return { ...state, retry: run };
 }
