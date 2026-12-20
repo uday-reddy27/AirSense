@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 
 from . import geo
-from .aqi import DISPLAY, canonical, category, compute_aqi
+from .aqi import DISPLAY, MAX_PLAUSIBLE, canonical, category, compute_aqi
 
 RESOURCE_URL = "https://api.data.gov.in/resource/3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69"
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -102,16 +102,20 @@ async def fetch_records(api_key: str) -> list[dict]:
 def build_snapshot(records: list[dict], source: str = "cpcb", notice: str | None = None) -> dict:
     """Group raw pollutant rows into stations, then roll stations up to cities."""
     grouped: dict[tuple[str, str, str], dict] = {}
+    ignored = 0
     for rec in records:
         pollutant = canonical(rec.get("pollutant_id"))
         raw = rec.get("avg_value")  # current schema; older exports call it pollutant_avg
         value = parse_value(raw if raw is not None else rec.get("pollutant_avg"))
         if pollutant is None or value is None:
             continue
+        if value > MAX_PLAUSIBLE.get(pollutant, float("inf")):
+            ignored += 1  # implausible: unit or sensor error
+            continue
         key = (str(rec.get("state", "")).replace("_", " ").strip(), str(rec.get("city", "")).strip(), str(rec.get("station", "")).strip())
         if not key[1]:
             continue
-        st = grouped.setdefault(key, {"readings": {}, "updated": None, "lat": None, "lon": None})
+        st = grouped.setdefault(key, {"readings": {}, "updated": None, "lat": None, "lon": None, "src": rec.get("_src", source)})
         st["readings"][pollutant] = value
         stamp = parse_time(rec.get("last_update"))
         if stamp and (st["updated"] is None or stamp > st["updated"]):
@@ -130,6 +134,7 @@ def build_snapshot(records: list[dict], source: str = "cpcb", notice: str | None
                 "state": state,
                 "city": city,
                 "name": name,
+                "source": st["src"],
                 "lat": st["lat"],
                 "lon": st["lon"],
                 "updated": st["updated"].isoformat() if st["updated"] else None,
@@ -172,6 +177,7 @@ def build_snapshot(records: list[dict], source: str = "cpcb", notice: str | None
                 "max_aqi": max((s["aqi"] for s in scored), default=None),
                 "dominant": dominant,
                 "station_count": len(group),
+                "source": "cpcb" if any(s["source"] == "cpcb" for s in group) else group[0]["source"],
                 "updated": updated,
                 "pollutants": {k: round(sum(v) / len(v), 1) for k, v in sums.items()},
                 **category(avg),
@@ -186,8 +192,15 @@ def build_snapshot(records: list[dict], source: str = "cpcb", notice: str | None
     return {
         "source": source,
         "notice": notice,
+        "ignored_readings": ignored,
         "fetched_at": datetime.now(timezone.utc).isoformat(),
-        "national": {"aqi": national, "cities": len(cities), "stations": len(stations), **category(national)},
+        "national": {
+            "aqi": national,
+            "cities": len(cities),
+            "measured_cities": sum(1 for c in cities if c["source"] == "cpcb"),
+            "stations": sum(1 for s in stations if s["source"] == "cpcb"),
+            **category(national),
+        },
         "cities": cities,
         "stations": stations,
     }
@@ -240,7 +253,15 @@ async def load_snapshot() -> dict:
         located = {str(r.get("city", "")).strip() for r in records if has_coords(r)}
         await geo.resolve_many(sorted(cities - located))
         probing.cancel()
-        return build_snapshot(records)
+        rows = records
+        try:  # fill cities CPCB is not publishing with clearly-marked modelled estimates
+            from .modelled import fetch_missing
+
+            have = {str(r.get("city", "")).strip().lower() for r in records}
+            rows = records + await asyncio.wait_for(fetch_missing(have), 20)
+        except Exception as exc:
+            log.warning("modelled gap-fill skipped (%s)", describe(exc))
+        return build_snapshot(rows)
     except Exception as exc:  # incl. timeouts: degrade instead of showing nothing
         try:
             detail = await asyncio.wait_for(probing, 16)

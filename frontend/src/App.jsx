@@ -23,6 +23,15 @@ function useTheme() {
   return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];
 }
 
+function coverage(data) {
+  const n = data.national;
+  if (data.source === "cpcb") {
+    const modelled = n.cities - n.measured_cities;
+    return `${n.measured_cities} cities measured by ${n.stations} CPCB stations` + (modelled ? ` plus ${modelled} modelled` : "");
+  }
+  return data.source === "sample" ? `${n.cities} sample cities` : `${n.cities} modelled cities`;
+}
+
 function Stat({ label, value, sub, color }) {
   return (
     <div className="stat">
@@ -64,6 +73,7 @@ export default function App() {
   useEffect(() => { document.documentElement.style.setProperty("--accent", accent); }, [accent]);
 
   const scored = cities.filter((c) => c.aqi != null);
+  const measuredTimes = (data?.source === "cpcb" ? scored.filter((c) => c.source === "cpcb") : scored).map((c) => c.updated).filter(Boolean);
   const worst = scored[0];
   const best = scored.length ? scored[scored.length - 1] : null;
   const dist = SCALE.map((s, i) => {
@@ -121,7 +131,7 @@ export default function App() {
             <div className="hero-copy">
               <p className="eyebrow">India · national average</p>
               <h1>{data ? <>Air quality is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span> right now</> : (error ? "Waiting for live data…" : "Checking the air…")}</h1>
-              <p className="muted">{data ? `Across ${data.national.cities} cities and ${data.source === "cpcb" ? `${data.national.stations} CPCB stations` : "modelled grid points"}. Updated ${timeAgo(scored.length ? scored.map((c) => c.updated).filter(Boolean).sort().pop() : data.fetched_at)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
+              <p className="muted">{data ? `Across ${coverage(data)}. Updated ${timeAgo(measuredTimes.length ? measuredTimes.sort().pop() : data.fetched_at)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
               {data && <p className="advice" style={{ borderLeftColor: band(data.national.aqi).color }}>{data.national.advice}</p>}
             </div>
             {loading && !error ? <div className="skeleton round" style={{ width: 240, height: 240 }} /> : <Gauge aqi={data?.national.aqi} />}
@@ -157,7 +167,7 @@ export default function App() {
       <footer className="foot">
         <p>
           Readings: <a href="https://www.data.gov.in/resource/real-time-air-quality-index-various-locations" target="_blank" rel="noreferrer">CPCB via data.gov.in</a> (Government Open Data License – India).
-          Forecast: <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noreferrer">Open-Meteo</a> CAMS model. Map © OpenStreetMap contributors.
+          Forecast: <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noreferrer">Open-Meteo</a> CAMS model. Map © OpenStreetMap contributors. Dashed map pins are modelled estimates for cities with no current CPCB feed.{data?.ignored_readings ? ` ${data.ignored_readings} readings outside plausible ranges (likely unit or sensor errors) were ignored.` : ""}
         </p>
         <p>AQI here is an instant estimate on the India National AQI scale from hourly values. The official CPCB bulletin uses 24-hour averages, so numbers can differ. Not for medical or emergency decisions.</p>
       </footer>

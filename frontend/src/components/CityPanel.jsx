@@ -79,6 +79,8 @@ export default function CityPanel({ city, onClose }) {
         <button className="icon-btn" onClick={onClose} aria-label="Close details"><X size={18} /></button>
       </header>
 
+      {city.source === "modelled" && <p className="est-note">Modelled estimate from the Open-Meteo CAMS model, not a station measurement.</p>}
+
       <div className="panel-hero">
         <Gauge aqi={city.aqi} size={190} />
         <div className="panel-hero-side">

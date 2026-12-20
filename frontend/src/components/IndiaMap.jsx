@@ -17,7 +17,7 @@ function icon(c, selected) {
     className: "pin-wrap",
     iconSize: [34, 34],
     iconAnchor: [17, 17],
-    html: `<div class="pin${selected ? " sel" : ""}" style="--c:${b.color};color:${dark}">${txt}</div>`,
+    html: `<div class="pin${selected ? " sel" : ""}${c.source === "modelled" ? " est" : ""}" style="--c:${b.color};color:${dark}">${txt}</div>`,
   });
 }
 

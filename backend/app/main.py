@@ -105,7 +105,7 @@ async def get_snapshot(request: Request):
     etag = f'W/"{snap["fetched_at"]}"'
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag})
-    body = {k: snap[k] for k in ("source", "notice", "fetched_at", "national", "cities")}
+    body = {k: snap[k] for k in ("source", "notice", "ignored_readings", "fetched_at", "national", "cities")}
     return JSONResponse(body, headers={"ETag": etag})
 
 
