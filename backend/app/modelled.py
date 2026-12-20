@@ -76,7 +76,7 @@ def to_records(batch: list[tuple[str, str, float, float]], payload) -> list[dict
                 value = value / 1000.0  # ug/m3 -> mg/m3
             rows.append({
                 "state": state, "city": city, "station": f"{city} (modelled grid)",
-                "last_update": stamp, "pollutant_id": pid, "pollutant_avg": f"{value:.2f}",
+                "last_update": stamp, "pollutant_id": pid, "avg_value": f"{value:.2f}",
                 "latitude": str(lat), "longitude": str(lon),
             })
     return rows
