@@ -40,7 +40,11 @@ def parse_time(raw: str | None) -> datetime | None:
             return datetime.strptime(raw or "", fmt).replace(tzinfo=IST)
         except ValueError:
             continue
-    return None
+    try:  # ISO-8601 with an explicit offset, as OpenAQ sends ("2026-12-20T09:00:00Z")
+        dt = datetime.fromisoformat((raw or "").replace("Z", "+00:00"))
+        return dt if dt.tzinfo else dt.replace(tzinfo=timezone.utc)
+    except ValueError:
+        return None
 
 
 TIMEOUT = httpx.Timeout(60.0, connect=15.0)  # data.gov.in can be slow

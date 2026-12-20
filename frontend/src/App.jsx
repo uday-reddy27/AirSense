@@ -27,7 +27,7 @@ function coverage(data) {
   const n = data.national;
   if (data.source === "cpcb") {
     const modelled = n.cities - n.measured_cities;
-    return `${n.measured_cities} cities measured by ${n.stations} CPCB stations` + (modelled ? ` plus ${modelled} modelled` : "");
+    return `${n.measured_cities} cities measured by ${n.stations} stations` + (modelled ? ` plus ${modelled} modelled` : "");
   }
   return data.source === "sample" ? `${n.cities} sample cities` : `${n.cities} modelled cities`;
 }
