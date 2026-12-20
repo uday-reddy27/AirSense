@@ -44,7 +44,7 @@ def sample_records() -> list[dict]:
                     {
                         "country": "India", "state": state, "city": city,
                         "station": f"{station}, {city} - Sample", "last_update": stamp,
-                        "pollutant_id": pollutant, "pollutant_avg": f"{base * swing * drift:.1f}",
+                        "pollutant_id": pollutant, "avg_value": f"{base * swing * drift:.1f}",
                     }
                 )
     return out

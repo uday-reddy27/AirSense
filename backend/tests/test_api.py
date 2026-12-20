@@ -133,7 +133,7 @@ def test_feed_failure_with_no_data_is_503(monkeypatch):
 
 def test_sample_records_shape():
     rows = sample_records()
-    assert rows and {"state", "city", "station", "pollutant_id", "pollutant_avg", "last_update"} <= rows[0].keys()
+    assert rows and {"state", "city", "station", "pollutant_id", "avg_value", "last_update"} <= rows[0].keys()
 
 
 # ---- live CPCB path (HTTP mocked: the real feed needs a personal API key) ----
@@ -141,7 +141,7 @@ def test_sample_records_shape():
 def _cpcb_rows(n, state="Delhi", city="Delhi"):
     return [
         {"state": state, "city": city, "station": f"S{i}", "last_update": "18-12-2026 10:00:00",
-         "pollutant_id": pid, "pollutant_avg": val, "latitude": "28.6", "longitude": "77.2"}
+         "pollutant_id": pid, "avg_value": val, "latitude": "28.6", "longitude": "77.2"}
         for i in range(n) for pid, val in (("PM2.5", "90"), ("PM10", "150"), ("NO2", "50"), ("CO", "1.2"))
     ]
 
@@ -428,3 +428,52 @@ def test_probe_reports_rejected_key(monkeypatch, real_probe):
     real = httpx.AsyncClient
     monkeypatch.setattr(cpcb.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(lambda r: httpx.Response(403)), **kw))
     assert "API key rejected" in asyncio.run(real_probe("bad"))
+
+
+# ---- real data.gov.in schema (record copied from a live response) --------------
+
+REAL_ROWS = [
+    {"country": "India", "state": "Andhra Pradesh", "city": "Anantapur", "station": "Gulzarpet, Anantapur - APPCB",
+     "last_update": "20-12-2026 10:00:00", "latitude": "14.675886", "longitude": "77.593027",
+     "pollutant_id": pid, "min_value": lo, "max_value": hi, "avg_value": avg}
+    for pid, lo, hi, avg in (("PM2.5", "67", "93", "80"), ("PM10", "71", "95", "83"), ("NO2", "18", "33", "25"),
+                             ("SO2", "14", "23", "17"), ("OZONE", "11", "35", "18"))
+]
+
+
+def test_real_schema_avg_value_is_read():
+    snap = cpcb.build_snapshot(REAL_ROWS)
+    st = snap["stations"][0]
+    assert st["readings"] == {"PM2.5": 80.0, "PM10": 83.0, "NO₂": 25.0, "SO₂": 17.0, "O₃": 18.0}
+    assert st["aqi"] == 167 and st["dominant"] == "PM2.5" and st["label"] == "Moderate"
+    assert st["lat"] == 14.675886 and snap["cities"][0]["city"] == "Anantapur"
+
+
+def test_live_path_skips_geocoding_when_feed_has_coordinates(monkeypatch):
+    monkeypatch.setenv("DATA_GOV_API_KEY", "k")
+    asked = []
+
+    async def fake_fetch(key):
+        return REAL_ROWS
+
+    async def fake_geo(cities):
+        asked.append(list(cities))
+
+    monkeypatch.setattr(cpcb, "fetch_records", fake_fetch)
+    monkeypatch.setattr(cpcb.geo, "resolve_many", fake_geo)
+    snap = asyncio.run(cpcb.load_snapshot())
+    assert snap["source"] == "cpcb" and asked == [[]]  # nothing needed geocoding
+
+
+def test_requests_identify_with_a_browser_style_user_agent(monkeypatch, real_probe):
+    seen = []
+
+    def handler(request):
+        seen.append(request.headers["user-agent"])
+        return httpx.Response(200, json={"total": 1, "records": []})
+
+    real = httpx.AsyncClient
+    monkeypatch.setattr(cpcb.httpx, "AsyncClient", lambda **kw: real(transport=httpx.MockTransport(handler), **kw))
+    asyncio.run(cpcb.fetch_records("k"))
+    asyncio.run(real_probe("k"))
+    assert len(seen) == 2 and all(ua.startswith("Mozilla/5.0") and "AirSense" in ua for ua in seen)

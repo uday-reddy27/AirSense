@@ -19,6 +19,10 @@ IST = timezone(timedelta(hours=5, minutes=30))
 log = logging.getLogger("airsense")
 CPCB_DEADLINE = float(os.getenv("CPCB_DEADLINE", "45"))  # seconds before falling back
 PAGE = 1000
+HEADERS = {
+    "accept": "application/json",
+    "user-agent": "Mozilla/5.0 (compatible; AirSense/2.0; +https://github.com/uday-reddy27/AirSense)",
+}
 MAX_PAGES = 20  # hard stop so a misbehaving API cannot loop forever
 
 
@@ -68,7 +72,7 @@ async def fetch_records(api_key: str) -> list[dict]:
     """All current station rows. The first page must succeed; later pages are
     fetched concurrently and a page that still fails after retries is skipped,
     so a flaky upstream gives partial data instead of none."""
-    async with httpx.AsyncClient(timeout=TIMEOUT, headers={"accept": "application/json"}) as client:
+    async with httpx.AsyncClient(timeout=TIMEOUT, headers=HEADERS) as client:
         sem = asyncio.Semaphore(CONCURRENCY)
         first = await _page(client, sem, api_key, 0)
         records = list(first.get("records") or [])
@@ -100,7 +104,8 @@ def build_snapshot(records: list[dict], source: str = "cpcb", notice: str | None
     grouped: dict[tuple[str, str, str], dict] = {}
     for rec in records:
         pollutant = canonical(rec.get("pollutant_id"))
-        value = parse_value(rec.get("pollutant_avg"))
+        raw = rec.get("avg_value")  # current schema; older exports call it pollutant_avg
+        value = parse_value(raw if raw is not None else rec.get("pollutant_avg"))
         if pollutant is None or value is None:
             continue
         key = (str(rec.get("state", "")).replace("_", " ").strip(), str(rec.get("city", "")).strip(), str(rec.get("station", "")).strip())
@@ -193,7 +198,7 @@ async def probe(api_key: str) -> str:
     can say whether CPCB is unreachable, slow, or rejecting the key."""
     t0 = time.monotonic()
     try:
-        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0)) as client:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(15.0), headers=HEADERS) as client:
             r = await client.get(RESOURCE_URL, params={"api-key": api_key, "format": "json", "limit": 1})
             r.raise_for_status()
             total = r.json().get("total")
@@ -224,7 +229,16 @@ async def load_snapshot() -> dict:
         records = await asyncio.wait_for(fetch_records(key), CPCB_DEADLINE)
         if not records:
             raise RuntimeError("CPCB feed returned no records")
-        await geo.resolve_many(sorted({str(r.get("city", "")).strip() for r in records if r.get("city")}))
+        def has_coords(r: dict) -> bool:
+            try:
+                float(r["latitude"]), float(r["longitude"])
+                return True
+            except (KeyError, TypeError, ValueError):
+                return False
+
+        cities = {str(r.get("city", "")).strip() for r in records if r.get("city")}
+        located = {str(r.get("city", "")).strip() for r in records if has_coords(r)}
+        await geo.resolve_many(sorted(cities - located))
         probing.cancel()
         return build_snapshot(records)
     except Exception as exc:  # incl. timeouts: degrade instead of showing nothing
