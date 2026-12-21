@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import os
 import sqlite3
+import tempfile
 from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
@@ -19,11 +20,19 @@ def _db_path() -> str:
     return os.getenv("HISTORY_DB", str(Path(__file__).resolve().parents[1] / "data" / "history.sqlite3"))
 
 
-def _connect() -> sqlite3.Connection:
-    path = _db_path()
+def _open(path: str) -> sqlite3.Connection:
     if path != ":memory:":
         Path(path).parent.mkdir(parents=True, exist_ok=True)
-    con = sqlite3.connect(path)
+    return sqlite3.connect(path)
+
+
+def _connect() -> sqlite3.Connection:
+    """Open the history DB; if its folder is not writable (read-only app dir in a
+    container, for example) fall back to the system temp dir instead of failing."""
+    try:
+        con = _open(_db_path())
+    except (OSError, sqlite3.OperationalError):
+        con = _open(str(Path(tempfile.gettempdir()) / "airsense" / "history.sqlite3"))
     con.execute("CREATE TABLE IF NOT EXISTS hourly (city_id TEXT NOT NULL, hour TEXT NOT NULL, aqi INTEGER NOT NULL, source TEXT, PRIMARY KEY (city_id, hour))")
     return con
 

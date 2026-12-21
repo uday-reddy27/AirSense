@@ -9,7 +9,8 @@ RUN npm run build
 # ---- 2) tiny Python runtime that serves API + built UI ----------------------
 FROM python:3.13-slim
 ENV PYTHONUNBUFFERED=1 PYTHONDONTWRITEBYTECODE=1 \
-    STATIC_DIR=/app/static GEO_CACHE=/tmp/geo_cache.json
+    STATIC_DIR=/app/static GEO_CACHE=/tmp/geo_cache.json \
+    HISTORY_DB=/tmp/airsense/history.sqlite3
 WORKDIR /app
 COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
