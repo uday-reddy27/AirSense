@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import sqlite3
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -203,7 +204,11 @@ async def get_nearest(lat: float = Query(ge=-90, le=90), lon: float = Query(ge=-
 async def get_history(state: str = Query(max_length=80), city: str = Query(max_length=80), hours: int = Query(168, ge=6, le=720)):
     """Stored hourly AQI for a city plus last-24h vs same-24h-a-week-ago."""
     c = _find_city(await view(), state, city)
-    return {"city": c["id"], **await history.get(c["id"], hours)}
+    try:
+        return {"city": c["id"], **await history.get(c["id"], hours)}
+    except (OSError, sqlite3.Error) as exc:  # history is optional: report "no data yet" instead of a 500
+        log.warning("history unavailable (%s: %s)", type(exc).__name__, exc)
+        return {"city": c["id"], "series": [], "summary": {"last_24h": None, "week_ago_24h": None, "change": None}}
 
 
 # ---- Frontend (single-container deploy) -------------------------------------
