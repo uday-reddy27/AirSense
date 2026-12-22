@@ -91,7 +91,7 @@ async def headers(request: Request, call_next):
     path = request.url.path
     if path.startswith("/assets/"):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
-    elif path.startswith("/api/"):
+    else:  # API, index.html, sw.js, manifest: always revalidate so a new deploy shows at once
         response.headers.setdefault("Cache-Control", "no-cache")
     return response
 

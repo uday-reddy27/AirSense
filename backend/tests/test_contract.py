@@ -74,3 +74,8 @@ def test_history_endpoint_never_500s_when_storage_is_broken(client, monkeypatch)
     c = first_city(client)
     r = client.get("/api/history", params={"state": c["state"], "city": c["city"]})
     assert r.status_code == 200 and r.json()["series"] == [] and r.json()["summary"]["change"] is None
+
+
+def test_non_asset_responses_are_revalidated(client):
+    for path in ("/api/health", "/some/page", "/sw.js"):
+        assert client.get(path).headers["cache-control"] == "no-cache", path
