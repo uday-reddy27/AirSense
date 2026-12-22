@@ -112,3 +112,5 @@ CPCB data via data.gov.in, under the [Government Open Data License – India](ht
 - **History persistence**: Render's free disk is ephemeral, so history restarts after a redeploy. Set `HISTORY_DB` to a path on a persistent disk to keep it.
 - **Map tiles**: set `VITE_TILE_URL` and `VITE_TILE_ATTRIBUTION` at build time to use a commercial or self-hosted provider (for example MapTiler or Stadia) instead of the OSM standard server.
 - **Tests**: `cd backend && pytest`; browser smoke test `cd frontend && npm run build && npx playwright install chromium && npm run test:e2e`.
+
+> **CPCB units:** the data.gov.in feed publishes pollutant sub-indices (0-500), not concentrations. AirSense uses the highest as the AQI and converts each back to an approximate concentration for display.
