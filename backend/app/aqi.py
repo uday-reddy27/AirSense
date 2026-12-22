@@ -75,6 +75,20 @@ def sub_index(pollutant: str, value: float) -> int | None:
     return 500
 
 
+def concentration(pollutant: str, index: float) -> float | None:
+    """Inverse of sub_index. The data.gov.in feed publishes each pollutant's AQI
+    sub-index (0-500), not its concentration, so we convert back."""
+    table = BREAKPOINTS.get(pollutant)
+    if table is None or index is None or not 0 <= index <= 500:
+        return None
+    for c_lo, c_hi, i_lo, i_hi in table:
+        if index <= i_hi:
+            if i_lo and index <= i_lo:
+                return c_lo + 0.001  # first value inside this band
+            return round(c_lo + (index - i_lo) / (i_hi - i_lo) * (c_hi - c_lo), 3)
+    return None
+
+
 def category(aqi: int | None) -> dict:
     if aqi is None:
         return {"label": "No data", "color": "#64748b", "advice": "No recent reading is available."}

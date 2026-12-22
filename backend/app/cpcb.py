@@ -12,7 +12,7 @@ from datetime import datetime, timedelta, timezone
 import httpx
 
 from . import geo
-from .aqi import DISPLAY, MAX_PLAUSIBLE, canonical, category, compute_aqi
+from .aqi import DISPLAY, MAX_PLAUSIBLE, canonical, category, compute_aqi, concentration
 
 RESOURCE_URL = "https://api.data.gov.in/resource/3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69"
 IST = timezone(timedelta(hours=5, minutes=30))
@@ -113,7 +113,12 @@ def build_snapshot(records: list[dict], source: str = "cpcb", notice: str | None
         value = parse_value(raw if raw is not None else rec.get("pollutant_avg"))
         if pollutant is None or value is None:
             continue
-        if value > MAX_PLAUSIBLE.get(pollutant, float("inf")):
+        if rec.get("_index"):  # live CPCB rows carry sub-indices
+            value = concentration(pollutant, value)
+            if value is None:
+                ignored += 1
+                continue
+        if not rec.get("_index") and value > MAX_PLAUSIBLE.get(pollutant, float("inf")):
             ignored += 1  # implausible: unit or sensor error
             continue
         key = (str(rec.get("state", "")).replace("_", " ").strip(), str(rec.get("city", "")).strip(), str(rec.get("station", "")).strip())
@@ -261,7 +266,7 @@ async def load_snapshot() -> dict:
         located = {str(r.get("city", "")).strip() for r in records if has_coords(r)}
         await geo.resolve_many(sorted(cities - located))
         probing.cancel()
-        rows = list(records)
+        rows = [{**r, "_index": True} for r in records]
         have = {str(r.get("city", "")).strip().lower() for r in records}
         try:  # 2nd measured source (OpenAQ) for cities CPCB does not publish
             from . import openaq
