@@ -305,3 +305,5 @@ html { scroll-behavior: smooth; scrollbar-color: var(--line) transparent; }
 .toasts { position: fixed; z-index: 2500; left: 50%; bottom: 20px; transform: translateX(-50%); display: grid; gap: 8px; width: min(440px, calc(100% - 24px)); pointer-events: none; }
 .toast { pointer-events: auto; display: flex; align-items: center; gap: 12px; justify-content: space-between; padding: 12px 14px; border-radius: 14px; font-size: 14px; background: var(--panel); border: 1px solid var(--line); backdrop-filter: blur(20px); box-shadow: var(--shadow); animation: rise 0.3s var(--ease); }
 .toast.err { border-color: color-mix(in srgb, var(--bad) 50%, var(--line)); }
+
+.palette-empty .link-btn { display: block; margin: 10px 0 0; font-size: 13px; }

@@ -111,6 +111,7 @@ class Health(BaseModel):
     source: str | None
     notice: str | None
     version: str
+    openaq_units: dict[str, float]
 
 
 class ErrorBody(BaseModel):

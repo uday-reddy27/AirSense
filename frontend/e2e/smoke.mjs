@@ -104,6 +104,16 @@ try {
   await page.locator("summary", { hasText: "How to read the AQI colours" }).click();
   await page.getByText("Minimal impact").waitFor();
 
+  // a town with no station: search offers a modelled estimate
+  await page.route(/\/api\/lookup\?/, (r) => r.fulfill({ json: { ...CITIES[0], state: "Telangana", city: "Khammam", id: "Telangana/Khammam", lat: 17.25, lon: 80.15, source: "modelled" } }));
+  await page.keyboard.press("Control+k");
+  await page.keyboard.type("Khammam");
+  await page.getByRole("button", { name: "Get an estimate for this town" }).click();
+  await page.getByRole("complementary").getByText("Modelled estimate").waitFor();
+  assert.match(await page.getByRole("complementary").innerText(), /Khammam/);
+  await page.reload();
+  await page.getByRole("complementary").getByRole("heading", { name: "Khammam" }).waitFor();
+
   // theme toggle
   await page.getByRole("button", { name: /Switch to light theme|Switch to dark theme/ }).click();
   assert.deepEqual(errors, [], "no uncaught page errors");

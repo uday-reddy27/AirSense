@@ -35,6 +35,7 @@ _latest_cache: dict[int, tuple[float, list[dict]]] = {}
 _last_good: dict[str, tuple[float, list[dict]]] = {}
 _gate = asyncio.Lock()
 _next_slot = 0.0
+units_seen: dict[str, float] = {}  # "co ppb" -> latest raw value; shown in /api/health to diagnose unit issues
 
 
 def enabled() -> bool:
@@ -99,6 +100,7 @@ def to_records(state: str, city: str, loc: dict, latest: list[dict]) -> list[dic
         value = item.get("value")
         if not pid or value is None or value < 0:
             continue
+        units_seen[f"{p.get('name')} {p.get('units')}"] = value
         if pid in UG_TO_MG and str(p.get("units", "")).startswith("µg"):
             value = value * UG_TO_MG[pid]
         rows.append({
