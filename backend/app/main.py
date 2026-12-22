@@ -149,6 +149,7 @@ def _find_city(v: View, state: str, city: str) -> dict:
 async def health():
     return {
         "version": VERSION,
+        "openaq_units": openaq.units_seen,
         "status": "ok",
         "snapshot_age_s": snapshot_cache.age,
         "live": bool(os.getenv("DATA_GOV_API_KEY")),
