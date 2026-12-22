@@ -106,7 +106,7 @@ CPCB data via data.gov.in, under the [Government Open Data License – India](ht
 
 ## Operations
 
-- **Keep it awake**: the `Keep alive` GitHub Action pings `/api/health` every 10 min. Add a repository *variable* `SITE_URL` (Settings → Secrets and variables → Actions → Variables). GitHub pauses scheduled workflows on repos with no activity for 60 days; an external pinger such as UptimeRobot works too.
+- **Keep it awake**: the `Keep alive` GitHub Action pings `/api/health` every 10 min. It pings the Render URL by default; set a repository *variable* `SITE_URL` to override it. GitHub pauses scheduled workflows on repos with no activity for 60 days; an external pinger such as UptimeRobot works too.
 - **Rate limiting**: 120 requests/min per IP on `/api/*` (`RATE_LIMIT_PER_MIN`, `0` disables). In-memory, per process.
 - **History persistence**: Render's free disk is ephemeral, so history restarts after a redeploy. Set `HISTORY_DB` to a path on a persistent disk to keep it.
 - **Map tiles**: set `VITE_TILE_URL` and `VITE_TILE_ATTRIBUTION` at build time to use a commercial or self-hosted provider (for example MapTiler or Stadia) instead of the OSM standard server.
