@@ -75,7 +75,23 @@ export default function App() {
   }, []);
 
   const cities = data?.cities ?? [];
-  const selected = useMemo(() => cities.find((c) => cityKey(c) === selKey) || null, [cities, selKey]);
+  // Towns found through search that have no station; monitored cities always win.
+  const [extras, setExtras] = useState([]);
+  const allCities = useMemo(() => [...cities, ...extras.filter((e) => !cities.some((c) => c.id === e.id))], [cities, extras]);
+  const addExtra = useCallback((c) => setExtras((x) => [...x.filter((e) => e.id !== c.id), c]), []);
+  // Reloading a link (or a saved star) for a looked-up town fetches it again, once.
+  const tried = useRef(new Set());
+  const restore = useCallback((id) => {
+    if (!id || tried.current.has(id)) return;
+    tried.current.add(id);
+    api.lookup(id.slice(id.indexOf("/") + 1)).then((c) => c.id === id && addExtra(c)).catch(() => {});
+  }, [addExtra]);
+  const selected = useMemo(() => allCities.find((c) => cityKey(c) === selKey) || null, [allCities, selKey]);
+
+  useEffect(() => {
+    if (!cities.length) return;
+    [selKey, ...prefs.favs].forEach((id) => { if (id && !allCities.some((c) => c.id === id)) restore(id); });
+  }, [cities.length, selKey, prefs.favs, allCities, restore]);
 
   // Alert when a saved city rises past the threshold (only while the app is open).
   useEffect(() => {
@@ -99,7 +115,7 @@ export default function App() {
     if (ids.length >= 3) { toast("You can compare up to three cities."); return ids; }
     return [...ids, id];
   });
-  const compared = useMemo(() => compareIds.map((id) => cities.find((c) => c.id === id)).filter(Boolean), [compareIds, cities]);
+  const compared = useMemo(() => compareIds.map((id) => allCities.find((c) => c.id === id)).filter(Boolean), [compareIds, allCities]);
 
   const nearMe = useCallback(() => {
     if (!("geolocation" in navigator)) { toast("Your browser can't share a location.", "err"); return; }
@@ -120,7 +136,7 @@ export default function App() {
   }, [toast, select]);
 
   const askPermission = async () => { if ("Notification" in window) setPerm(await Notification.requestPermission()); };
-  const saved = useMemo(() => prefs.favs.map((id) => cities.find((c) => c.id === id)).filter(Boolean), [prefs.favs, cities]);
+  const saved = useMemo(() => prefs.favs.map((id) => allCities.find((c) => c.id === id)).filter(Boolean), [prefs.favs, allCities]);
 
   const close = useCallback(() => { history.pushState("", document.title, location.pathname + location.search); setSelKey(null); }, []);
 
@@ -241,7 +257,7 @@ export default function App() {
           <div className="map-card card">
             <ErrorBoundary inline label="The map could not be shown.">
               <Suspense fallback={<div className="skeleton fill" />}>
-                {loading && !data ? <div className="skeleton fill" /> : <IndiaMap cities={cities} selected={selKey} onSelect={select} theme={theme} />}
+                {loading && !data ? <div className="skeleton fill" /> : <IndiaMap cities={allCities} selected={selKey} onSelect={select} theme={theme} />}
               </Suspense>
             </ErrorBoundary>
             {selected && (
@@ -266,7 +282,7 @@ export default function App() {
       </footer>
 
       <Toasts items={toasts} onDismiss={dismissToast} />
-      <Search open={searchOpen} onClose={() => setSearchOpen(false)} cities={cities} onPick={select} />
+      <Search open={searchOpen} onClose={() => setSearchOpen(false)} cities={cities} onPick={select} onFound={(c) => { addExtra(c); select(c); }} />
     </div>
   );
 }

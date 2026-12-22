@@ -67,6 +67,7 @@ export const api = {
   city: (c, signal) => getJson(`/api/city?${q(c)}`, { signal }),
   forecast: (c, signal) => getJson(`/api/forecast?${q(c)}`, { signal, retries: 1 }),
   history: (c, signal) => getJson(`/api/history?${q(c)}`, { signal, retries: 1 }),
+  lookup: (name, signal) => getJson(`/api/lookup?q=${encodeURIComponent(name)}`, { signal, retries: 0 }),
   nearest: (lat, lon, signal) => getJson(`/api/nearest?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, { signal, retries: 0 }),
   health: (signal) => getJson("/api/health", { signal, retries: 0 }),
 };

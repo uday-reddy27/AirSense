@@ -85,6 +85,7 @@ Source priority per city: **CPCB → OpenAQ → modelled**. Every record carries
 | `GET /api/city?state=&city=` | One city plus its stations |
 | `GET /api/forecast?state=&city=` | 48 h history + 48 h forecast (modelled) |
 | `GET /api/history?state=&city=&hours=` | Stored hourly AQI and week-over-week summary |
+| `GET /api/lookup?q=` | Any Indian town: monitored city, or a modelled estimate |
 | `GET /api/nearest?lat=&lon=` | Closest city with data to a point |
 | `GET /api/health` | Liveness and data age |
 | `GET /api/docs` | Interactive API docs |

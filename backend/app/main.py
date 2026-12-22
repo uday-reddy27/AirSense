@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import cpcb, forecast, history, openaq
+from . import cpcb, forecast, history, openaq, places
 from . import schemas as S
 from .cache import SwrCache
 from .ratelimit import RateLimiter
@@ -138,10 +138,11 @@ async def view() -> View:
 
 
 def _find_city(v: View, state: str, city: str) -> dict:
-    try:
-        return v.by_name[(state.lower(), city.lower())]
-    except KeyError:
-        raise HTTPException(404, "City not found") from None
+    if found := v.by_name.get((state.lower(), city.lower())):
+        return found
+    if place := places.cached(state, city):
+        return place[0]
+    raise HTTPException(404, "City not found")
 
 
 @app.get("/api/health", response_model=S.Health)
@@ -171,7 +172,10 @@ async def get_snapshot(request: Request):
 async def get_city(state: str = Query(max_length=80), city: str = Query(max_length=80)):
     v = await view()
     c = _find_city(v, state, city)
-    return {"city": c, "stations": v.stations.get(c["id"], []), "source": v.snap["source"]}
+    stations = v.stations.get(c["id"])
+    if stations is None and (place := places.cached(state, city)):
+        return {"city": c, "stations": place[1], "source": "modelled"}
+    return {"city": c, "stations": stations or [], "source": v.snap["source"]}
 
 
 @app.get("/api/forecast", response_model=S.Forecast, responses={404: {"model": S.ErrorBody}, 502: {"model": S.ErrorBody}})
@@ -183,6 +187,25 @@ async def get_forecast(state: str = Query(max_length=80), city: str = Query(max_
         return await forecast.get_forecast(c["lat"], c["lon"])
     except (httpx.HTTPError, ValueError):
         raise HTTPException(502, "Forecast provider is temporarily unavailable") from None
+
+
+@app.get("/api/lookup", response_model=S.City, responses={404: {"model": S.ErrorBody}, 502: {"model": S.ErrorBody}})
+async def lookup_place(q: str = Query(min_length=3, max_length=60)):
+    """Any Indian town: the monitored city if there is one, else a modelled estimate."""
+    v = await view()
+    try:
+        hit = await places.geocode(q.strip())
+        if not hit:
+            raise HTTPException(404, "No town in India matches that name")
+        name, state, lat, lon = hit
+        if known := v.by_name.get((state.lower(), name.lower())):
+            return known
+        city = await places.estimate(name, state, lat, lon)
+    except (httpx.HTTPError, ValueError, KeyError, RuntimeError):
+        raise HTTPException(502, "Lookup provider is temporarily unavailable") from None
+    if not city:
+        raise HTTPException(404, "No estimate is available for that place")
+    return city
 
 
 @app.get("/api/nearest", response_model=S.Nearest, responses={404: {"model": S.ErrorBody}})

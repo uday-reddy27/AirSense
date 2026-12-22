@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Search as SearchIcon, CornerDownLeft } from "lucide-react";
-import { band } from "../lib";
+import { api, band } from "../lib";
 
 /** Cmd/Ctrl+K command palette over all cities. */
 export default function Search(props) {
@@ -8,7 +8,7 @@ export default function Search(props) {
   return props.open ? <Palette {...props} /> : null;
 }
 
-function Palette({ onClose, cities, onPick }) {
+function Palette({ onClose, cities, onPick, onFound }) {
   const [q, setQ] = useState("");
   const [active, setActive] = useState(0);
   const input = useRef(null);
@@ -29,12 +29,26 @@ function Palette({ onClose, cities, onPick }) {
       .map((x) => x.c);
   }, [q, cities]);
 
-  useEffect(() => setActive(0), [q]);
+  const [lookup, setLookup] = useState({ busy: false, error: "" });
+  useEffect(() => { setActive(0); setLookup({ busy: false, error: "" }); }, [q]);
+  const canLookup = results.length === 0 && q.trim().length >= 3;
+
+  async function findPlace() {
+    if (lookup.busy) return;
+    setLookup({ busy: true, error: "" });
+    try {
+      onFound(await api.lookup(q.trim()));
+      onClose();
+    } catch (e) {
+      setLookup({ busy: false, error: e.message });
+    }
+  }
 
   function onKey(e) {
     if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(results.length - 1, a + 1)); }
     else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(0, a - 1)); }
     else if (e.key === "Enter" && results[active]) { onPick(results[active]); onClose(); }
+    else if (e.key === "Enter" && canLookup) findPlace();
     else if (e.key === "Escape") onClose();
   }
 
@@ -47,7 +61,13 @@ function Palette({ onClose, cities, onPick }) {
           <kbd>esc</kbd>
         </div>
         <ul id="search-results" role="listbox">
-          {results.length === 0 && <li className="palette-empty">No monitored city matches “{q}”.</li>}
+          {results.length === 0 && (
+            <li className="palette-empty">
+              No monitored city matches “{q}”.
+              {canLookup && <button className="link-btn" onClick={findPlace} disabled={lookup.busy}>{lookup.busy ? "Looking up…" : "Get an estimate for this town"}</button>}
+              {lookup.error && <span role="alert"> {lookup.error}</span>}
+            </li>
+          )}
           {results.map((c, i) => {
             const b = band(c.aqi);
             return (
