@@ -4,6 +4,7 @@ with the same CPCB breakpoints used for live data."""
 
 from __future__ import annotations
 
+import math
 import time
 
 import httpx
@@ -90,3 +91,31 @@ async def get_forecast(lat: float, lon: float) -> dict:
         _store.clear()
     _store[key] = (time.monotonic(), out)
     return out
+
+
+FADE_HOURS = 12.0  # how quickly the correction wears off into the future
+
+
+def calibrate(data: dict, city: dict, now_ist: str) -> dict:
+    """Nudge the modelled forecast towards the station's current reading. The full
+    correction applies now and fades with time; past points are left untouched.
+    Returns a new dict (the cached forecast is never modified)."""
+    series = data["series"]
+    start = next((i for i in range(len(series) - 1, -1, -1) if series[i]["t"] <= now_ist and series[i]["aqi"]), None)
+    if start is None or city.get("aqi") is None or city.get("source") not in ("cpcb", "openaq"):
+        return data
+    ratio = min(2.0, max(0.5, city["aqi"] / series[start]["aqi"]))
+    out = list(series[:start])
+    for i, point in enumerate(series[start:]):
+        aqi = point["aqi"]
+        if aqi is not None:
+            aqi = min(500, round(aqi * (1 + (ratio - 1) * math.exp(-i / FADE_HOURS))))
+        out.append({**point, "aqi": aqi})
+    ahead = [p for p in out[start:] if p["aqi"] is not None]
+    peak = max(ahead, key=lambda p: p["aqi"], default=None)
+    return {
+        **data,
+        "model": data["model"] + ", adjusted to the current station reading",
+        "series": out,
+        "peak": {**peak, **category(peak["aqi"])} if peak else None,
+    }
