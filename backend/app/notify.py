@@ -1,5 +1,4 @@
-"""Web Push alerts and a Telegram morning summary. Both stay off until their
-environment variables are set."""
+"""Web Push alerts. Off until the VAPID environment variables are set."""
 
 from __future__ import annotations
 
@@ -9,7 +8,6 @@ import logging
 import os
 from urllib.parse import urlsplit
 
-import httpx
 
 from . import db
 
@@ -20,10 +18,6 @@ PUSH_HOSTS = ("fcm.googleapis.com", "updates.push.services.mozilla.com", "web.pu
 
 def push_enabled() -> bool:
     return bool(os.getenv("VAPID_PRIVATE_KEY", "").strip() and os.getenv("VAPID_PUBLIC_KEY", "").strip())
-
-
-def telegram_enabled() -> bool:
-    return bool(os.getenv("TELEGRAM_BOT_TOKEN", "").strip() and os.getenv("TELEGRAM_CHAT_ID", "").strip())
 
 
 def allowed_endpoint(url: str) -> bool:
@@ -89,21 +83,3 @@ async def send_alerts(snapshot_cities: list[dict]) -> int:
             sent += 1
         await db.run(lambda cur: cur.run("UPDATE push_subs SET above=? WHERE endpoint=?", (json.dumps(sorted(now)), endpoint)))
     return sent
-
-
-def summary_text(national: dict, cities: list[dict], wanted: list[str]) -> str:
-    lines = [f"AirSense morning summary. India average AQI {national['aqi']} ({national['label']})."]
-    by_name = {c["city"].lower(): c for c in cities}
-    for name in wanted:
-        if (c := by_name.get(name.strip().lower())) and c["aqi"] is not None:
-            lines.append(f"{c['city']}: {c['aqi']} ({c['label']})" + (", modelled" if c["source"] == "modelled" else ""))
-    return "\n".join(lines)
-
-
-async def send_telegram(text: str) -> None:
-    token = os.environ["TELEGRAM_BOT_TOKEN"].strip()
-    async with httpx.AsyncClient(timeout=15) as client:
-        r = await client.post(f"https://api.telegram.org/bot{token}/sendMessage",
-                              json={"chat_id": os.environ["TELEGRAM_CHAT_ID"].strip(), "text": text})
-    if r.status_code != 200:  # never log the URL: it contains the token
-        raise RuntimeError(f"Telegram rejected the message (HTTP {r.status_code})")

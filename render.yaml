@@ -19,12 +19,6 @@ services:
         sync: false
       - key: VAPID_SUBJECT
         sync: false   # mailto:you@example.com
-      - key: TELEGRAM_BOT_TOKEN
-        sync: false   # optional: morning summary
-      - key: TELEGRAM_CHAT_ID
-        sync: false
-      - key: TASK_TOKEN
-        sync: false   # any long random string; same value as the GitHub secret TASK_TOKEN
       - key: RATE_LIMIT_PER_MIN
         value: "120"
       - key: REFRESH_SECONDS
