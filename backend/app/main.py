@@ -17,7 +17,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import cpcb, db, forecast, history, live, notify, openaq, places
+from . import accuracy, cpcb, db, forecast, history, live, notify, openaq, places
 from . import schemas as S
 from .cpcb import IST
 from .cache import SwrCache
@@ -43,6 +43,11 @@ async def _refresher() -> None:
                 await history.record(snap["cities"])
             except Exception as exc:  # history is a bonus; never break the refresher
                 log.warning("history write failed: %s", type(exc).__name__)
+            if snap.get("source") == "cpcb":
+                try:
+                    await accuracy.update(snap["cities"])
+                except Exception as exc:
+                    log.warning("accuracy tracking failed: %s", type(exc).__name__)
             try:
                 await notify.send_alerts(snap["cities"])
             except Exception as exc:

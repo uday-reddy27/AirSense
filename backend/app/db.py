@@ -15,6 +15,7 @@ _lock = asyncio.Lock()
 SCHEMA = (
     "CREATE TABLE IF NOT EXISTS hourly (city_id TEXT NOT NULL, hour TEXT NOT NULL, aqi INTEGER NOT NULL, source TEXT, PRIMARY KEY (city_id, hour))",
     "CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, sub TEXT NOT NULL, cities TEXT NOT NULL, threshold INTEGER NOT NULL, above TEXT NOT NULL DEFAULT '')",
+    "CREATE TABLE IF NOT EXISTS forecast_log (city_id TEXT NOT NULL, made TEXT NOT NULL, lead INTEGER NOT NULL, target TEXT NOT NULL, station_now INTEGER NOT NULL, model INTEGER NOT NULL, adjusted INTEGER NOT NULL, actual INTEGER, PRIMARY KEY (city_id, made, lead))",
 )
 
 

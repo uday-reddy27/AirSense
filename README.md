@@ -123,3 +123,7 @@ Live updates (SSE), map replay, wind layer, insights (confidence, health advice,
 |---|---|
 | History and alerts that survive redeploys | `DATABASE_URL` (Postgres) |
 | Push alerts with the site closed | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`python backend/make_vapid.py`) |
+
+## Forecast accuracy
+
+For a few major cities (`ACCURACY_CITIES`), forecasts are saved hourly and later compared with the station reading. `GET /api/accuracy` reports the mean absolute error of the raw model, the station-adjusted forecast and a "same as now" baseline. Set `DATABASE_URL` so the record survives redeploys.
