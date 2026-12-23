@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import accuracy, ask, db, forecast, history, insights, model, notify, places, wind
+from . import accuracy, ask, db, forecast, history, insights, model, notify, places, smart_alerts, wind
 from .cpcb import IST
 
 log = logging.getLogger("airsense")
@@ -61,6 +61,12 @@ class SubscribeBody(BaseModel):
     subscription: Subscription
     cities: list[str] = Field(min_length=1, max_length=12)
     threshold: int = Field(ge=50, le=500)
+
+
+class SafeBody(BaseModel):
+    subscription: Subscription
+    city: str = Field(max_length=170)
+    max_aqi: int = Field(100, ge=50, le=300)
 
 
 class UnsubscribeBody(BaseModel):
@@ -130,7 +136,7 @@ def build_router(view, find_city, snapshot_value) -> APIRouter:
     @router.get("/accuracy")
     async def forecast_accuracy():
         try:
-            return await accuracy.report()
+            return {**await accuracy.report(), "warnings": await smart_alerts.report()}
         except db.errors() as exc:
             log.warning("accuracy unavailable (%s)", type(exc).__name__)
             raise HTTPException(503, "Accuracy figures are unavailable right now") from None
@@ -165,6 +171,19 @@ def build_router(view, find_city, snapshot_value) -> APIRouter:
         if not notify.allowed_endpoint(body.subscription.endpoint):
             raise HTTPException(422, "Unsupported push service")
         if not await notify.subscribe(body.subscription.model_dump(), body.cities, body.threshold):
+            raise HTTPException(503, "Alert list is full")
+        return {"ok": True}
+
+    @router.post("/push/safe")
+    async def push_safe(body: SafeBody):
+        if not notify.push_enabled():
+            raise HTTPException(503, "Push alerts are not set up on this server")
+        if not notify.allowed_endpoint(body.subscription.endpoint):
+            raise HTTPException(422, "Unsupported push service")
+        v = await view()
+        if not any(c["id"] == body.city for c in v.snap["cities"]):
+            raise HTTPException(404, "Only monitored cities can be watched")
+        if not await smart_alerts.watch_safe(body.subscription.model_dump(), body.city, body.max_aqi):
             raise HTTPException(503, "Alert list is full")
         return {"ok": True}
 

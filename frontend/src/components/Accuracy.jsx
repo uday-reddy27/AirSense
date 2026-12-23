@@ -27,6 +27,7 @@ export default function Accuracy() {
               ))}
             </tbody>
           </table>
+          {data.warnings && <p>Early warnings checked: <strong>{data.warnings.checked}</strong>, came true: <strong>{data.warnings.came_true}</strong>.</p>}
           <p className="fineprint">Average miss in AQI points against station readings in major cities; smaller is better. A figure appears after {data.min_samples} checks.</p>
         </>
       )}

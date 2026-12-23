@@ -24,7 +24,7 @@ def storage(monkeypatch, tmp_path):
 
         monkeypatch.setenv("DATABASE_URL", url)
         with psycopg.connect(url) as con:
-            con.execute("DROP TABLE IF EXISTS hourly, push_subs, forecast_log")
+            con.execute("DROP TABLE IF EXISTS hourly, push_subs, forecast_log, safe_watch, warnings")
 
 
 def test_history_and_replay_frames(storage):

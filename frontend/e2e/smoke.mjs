@@ -50,8 +50,10 @@ try {
   await page.route("**/api/stream", (r) => r.fulfill({ contentType: "text/event-stream", body: "retry: 60000\n\n" }));
 
   await page.goto(BASE);
-  await page.getByRole("heading", { level: 1, name: /Air quality is/ }).waitFor({ timeout: 15000 });
-  assert.match(await page.getByRole("heading", { level: 1 }).innerText(), /Air quality is/);
+  // home screen follows the allowed location (mocked: nearest is Lucknow)
+  await page.getByRole("heading", { level: 1, name: "Lucknow" }).waitFor({ timeout: 15000 });
+  await page.getByText(/India is/).waitFor();
+  await page.getByText(/Cleanest around/).waitFor();
   await page.waitForSelector(".pin", { timeout: 10000 });
   assert.equal(await page.locator(".pin").count(), CITIES.length, "one pin per city");
   if (SHOTS) await page.waitForTimeout(900); await page.screenshot({ path: "../docs/screenshot-desktop.png" });
@@ -138,6 +140,24 @@ try {
 
   await page.locator("summary", { hasText: "How accurate is the forecast?" }).click();
   await page.getByText("±18").waitFor();
+
+  // phone layout: home, tab bar, city sheet, no sideways scroll
+  const phone = await browser.newPage({ viewport: { width: 360, height: 740 }, serviceWorkers: "block" });
+  phone.on("pageerror", (e) => errors.push(e.message));
+  await phone.route("**/tile.openstreetmap.org/**", (r) => r.abort());
+  await phone.route("**/api/**", (r) => r.fulfill({ status: 404, json: { detail: "not mocked" } }));
+  await phone.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
+  await phone.route("**/api/features", (r) => r.fulfill({ json: { push: true, vapid_public_key: "BA", persistent_history: true } }));
+  await phone.goto(BASE);
+  await phone.getByRole("heading", { name: /air like where you are/ }).waitFor();
+  await phone.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Cities" }).click();
+  await phone.locator(".rank-row", { hasText: "Delhi" }).click();
+  await phone.getByRole("button", { name: /Tell me when/ }).waitFor();
+  const sheet = await phone.getByRole("complementary").boundingBox();
+  assert.ok(sheet.x === 0 && sheet.width === 360, "city sheet spans the phone screen");
+  await phone.getByRole("button", { name: "Close details" }).click(); // fails if anything covers it
+  assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll");
+  await phone.close();
 
   // theme toggle
   await page.getByRole("button", { name: /Switch to light theme|Switch to dark theme/ }).click();

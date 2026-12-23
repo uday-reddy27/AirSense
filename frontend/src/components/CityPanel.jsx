@@ -3,6 +3,7 @@ import { X, TrendingUp, TrendingDown, Minus, MapPin, Star, Share2, GitCompareArr
 import Gauge from "./Gauge";
 import Chart from "./Chart";
 import Trend from "./Trend";
+import SafeAlert from "./SafeAlert";
 import { api, band, ink, shareCity, timeAgo } from "../lib";
 
 const LIMITS = { "PM2.5": 60, PM10: 100, "NO₂": 80, "SO₂": 80, CO: 2, "O₃": 100, "NH₃": 400 };
@@ -142,6 +143,7 @@ export default function CityPanel({ city, onClose, saved, onToggleSave, comparin
         </div>
       </div>
       <p className="advice">{city.advice}</p>
+      <SafeAlert city={city} />
 
       <Insights city={city} />
 
