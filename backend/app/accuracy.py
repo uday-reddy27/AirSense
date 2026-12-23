@@ -19,7 +19,7 @@ log = logging.getLogger("airsense")
 LEADS = (1, 3, 6, 12, 24)  # hours ahead
 KEEP_DAYS = 60
 MIN_SAMPLES = 24  # below this an average error would be mostly noise
-FRESH = timedelta(hours=2)
+FRESH = timedelta(hours=6)  # CPCB readings often arrive hours late
 DEFAULT_CITIES = "Delhi,Mumbai,Bengaluru,Chennai,Kolkata,Hyderabad,Pune,Ahmedabad,Jaipur,Lucknow"
 
 
@@ -60,16 +60,21 @@ def predictions(data: dict, city: dict, start: datetime) -> list[tuple]:
     return rows
 
 
+def reading_hour(city: dict) -> datetime:
+    return datetime.fromisoformat(city["updated"]).astimezone(timezone.utc).replace(minute=0, second=0, microsecond=0)
+
+
 async def update(cities: list[dict], now: datetime | None = None) -> int:
-    """Record outcomes for this hour, then save this hour's forecasts once."""
+    """Score each reading against the hour it was *taken*, then save forecasts
+    that start from that reading. Lead time counts from the reading."""
     now = now or datetime.now(timezone.utc)
-    start = now.replace(minute=0, second=0, microsecond=0)
     current = fresh_station_cities(cities, now)
-    hour = _bucket(start)
-    done = {r[0] for r in await db.run(lambda cur: cur.all("SELECT DISTINCT city_id FROM forecast_log WHERE made=?", (hour,)))}
+    oldest = _bucket(now - FRESH - timedelta(hours=1))
+    done = set(await db.run(lambda cur: cur.all("SELECT DISTINCT city_id, made FROM forecast_log WHERE made>=?", (oldest,))))
     rows: list[tuple] = []
     for c in current:
-        if c["id"] in done:
+        start = reading_hour(c)
+        if (c["id"], _bucket(start)) in done:
             continue
         try:
             rows += predictions(await forecast.get_forecast(c["lat"], c["lon"]), c, start)
@@ -78,7 +83,7 @@ async def update(cities: list[dict], now: datetime | None = None) -> int:
 
     def write(cur: db.Cursor) -> int:
         for c in current:
-            cur.run("UPDATE forecast_log SET actual=? WHERE city_id=? AND target=?", (c["aqi"], c["id"], hour))
+            cur.run("UPDATE forecast_log SET actual=? WHERE city_id=? AND target=?", (c["aqi"], c["id"], _bucket(reading_hour(c))))
         cur.many("INSERT INTO forecast_log (city_id, made, lead, target, station_now, model, adjusted) VALUES (?,?,?,?,?,?,?) "
                  "ON CONFLICT (city_id, made, lead) DO NOTHING", rows)
         cur.run("DELETE FROM forecast_log WHERE made < ?", (_bucket(now - timedelta(days=KEEP_DAYS)),))

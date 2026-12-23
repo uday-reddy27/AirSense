@@ -173,7 +173,7 @@ export default function CityPanel({ city, onClose, saved, onToggleSave, comparin
             return (
               <li key={s.name}>
                 <span className="st-aqi" style={{ background: sb.color, color: s.aqi != null && s.aqi <= 200 ? "#0a0e1a" : "#fff" }}>{s.aqi ?? "–"}</span>
-                <span className="st-name">{s.name.replace(/,\s*[^,]+\s-\s*[^,-]+$/, "")}<small>{s.dominant ? `${s.dominant} · ` : ""}{timeAgo(s.updated)}</small></span>
+                <span className="st-name">{s.name.replace(/,\s*[^,]+\s-\s*[^,-]+$/, "")}<small>{s.dominant ? `${s.dominant} · ` : s.aqi == null ? "Not enough data for AQI · " : ""}{timeAgo(s.updated)}</small></span>
               </li>
             );
           })}

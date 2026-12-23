@@ -6,10 +6,12 @@ from __future__ import annotations
 
 import math
 import time
+from datetime import datetime
 
 import httpx
 
 from .aqi import compute_aqi, category
+from .cpcb import IST
 
 URL = "https://air-quality-api.open-meteo.com/v1/air-quality"
 HOURLY = "pm2_5,pm10,nitrogen_dioxide,sulphur_dioxide,carbon_monoxide,ozone"
@@ -42,26 +44,6 @@ def build_series(payload: dict) -> list[dict]:
                 "pm10": readings["PM10"],
             }
         )
-    return series
-
-
-PAST_DAYS = 60
-_past: dict[tuple[float, float], tuple[float, list[dict]]] = {}
-
-
-async def get_past(lat: float, lon: float) -> list[dict]:
-    """Weeks of modelled hourly history, used to train the model before enough station data is stored."""
-    key = (round(lat, 2), round(lon, 2))
-    hit = _past.get(key)
-    if hit and time.monotonic() - hit[0] < 6 * _TTL:
-        return hit[1]
-    async with httpx.AsyncClient(timeout=20) as client:
-        r = await client.get(URL, params={"latitude": lat, "longitude": lon, "hourly": HOURLY, "past_days": PAST_DAYS, "forecast_days": 1, "timezone": "Asia/Kolkata"})
-        r.raise_for_status()
-        series = build_series(r.json())
-    if len(_past) > 100:
-        _past.clear()
-    _past[key] = (time.monotonic(), series)
     return series
 
 
@@ -101,6 +83,10 @@ def calibrate(data: dict, city: dict, now_ist: str) -> dict:
     correction applies now and fades with time; past points are left untouched.
     Returns a new dict (the cached forecast is never modified)."""
     series = data["series"]
+    try:  # CPCB readings arrive late: compare the model at the hour the reading was taken
+        now_ist = min(now_ist, datetime.fromisoformat(city["updated"]).astimezone(IST).strftime("%Y-%m-%dT%H:00"))
+    except (KeyError, TypeError, ValueError):
+        pass
     start = next((i for i in range(len(series) - 1, -1, -1) if series[i]["t"] <= now_ist and series[i]["aqi"]), None)
     if start is None or city.get("aqi") is None or city.get("source") not in ("cpcb", "openaq"):
         return data
