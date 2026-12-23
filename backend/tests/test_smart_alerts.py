@@ -66,3 +66,17 @@ def test_safe_alert_fires_once_when_air_clears(storage, monkeypatch):  # noqa: F
 
     asyncio.run(go())
     assert [s["title"] for s in sent] == ["Delhi is clear now"]
+
+
+def test_test_push_reports_status_and_is_throttled(monkeypatch):
+    calls = []
+    monkeypatch.setattr(notify, "_send", lambda sub, payload: calls.append(payload) or 403)
+    notify._tested.clear()
+
+    async def go():
+        sub = {"endpoint": "https://fcm.googleapis.com/x", "keys": {}}
+        assert await notify.send_test(sub) == 403
+        assert await notify.send_test(sub) is None
+
+    asyncio.run(go())
+    assert len(calls) == 1

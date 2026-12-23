@@ -210,8 +210,7 @@ export default function App() {
         <div className="banner err" role="alert" key={a}><AlertTriangle size={16} aria-hidden /><span>{a}</span><button className="link-btn" onClick={() => setAlerts((x) => x.filter((y) => y !== a))}>Dismiss</button></div>
       ))}
 
-      {(saved.length > 0 || prefs.favs.length > 0) && (
-        <section className="saved" aria-label="Saved cities">
+      <section className="saved" aria-label="Saved cities and alerts">
           <Star size={14} aria-hidden />
           {saved.map((c) => (
             <button key={c.id} className={`saved-chip${selKey === c.id ? " on" : ""}`} onClick={() => select(c)}>
@@ -228,8 +227,7 @@ export default function App() {
             {perm === "default" && <button className="link-btn" onClick={askPermission}><Bell size={14} aria-hidden /> Enable notifications</button>}
             {perm === "denied" && <span className="muted"><BellOff size={14} aria-hidden /> Notifications blocked</span>}
           </span>
-        </section>
-      )}
+      </section>
 
       <main id="main">
         <section className="hero" id="home">
