@@ -8,6 +8,7 @@ import os
 import time
 import uuid
 from contextlib import asynccontextmanager
+from datetime import datetime
 from pathlib import Path
 
 import httpx
@@ -18,6 +19,7 @@ from fastapi.responses import FileResponse, JSONResponse
 
 from . import cpcb, db, forecast, history, live, notify, openaq, places
 from . import schemas as S
+from .cpcb import IST
 from .cache import SwrCache
 from .ratelimit import RateLimiter
 
@@ -188,7 +190,8 @@ async def get_forecast(state: str = Query(max_length=80), city: str = Query(max_
     if c["lat"] is None:
         raise HTTPException(404, "No coordinates for this city yet")
     try:
-        return await forecast.get_forecast(c["lat"], c["lon"])
+        data = await forecast.get_forecast(c["lat"], c["lon"])
+        return forecast.calibrate(data, c, datetime.now(IST).strftime("%Y-%m-%dT%H:00"))
     except (httpx.HTTPError, ValueError):
         raise HTTPException(502, "Forecast provider is temporarily unavailable") from None
 

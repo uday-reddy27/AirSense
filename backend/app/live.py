@@ -79,7 +79,8 @@ async def _forecast(city: dict) -> list[dict]:
     if city["lat"] is None:
         return []
     try:
-        return (await forecast.get_forecast(city["lat"], city["lon"]))["series"]
+        data = await forecast.get_forecast(city["lat"], city["lon"])
+        return forecast.calibrate(data, city, datetime.now(IST).strftime("%Y-%m-%dT%H:00"))["series"]
     except (httpx.HTTPError, ValueError):
         return []
 
@@ -117,11 +118,13 @@ def build_router(view, find_city, snapshot_value) -> APIRouter:
         series, ahead = await asyncio.gather(_series(c["id"]), _forecast(c))
 
         predicted, basis = None, None
-        measured = model.hourly_points(series)
+        # history of a modelled city is itself modelled, so it never counts as station data
+        measured = model.hourly_points(series) if c["source"] != "modelled" else []
         if len(measured) >= 168:
-            predicted, basis = model.train(measured), "stored station history"
+            predicted, basis = await asyncio.to_thread(model.train, measured), "stored station history"
         if predicted is None:
-            predicted, basis = model.train(model.hourly_points(await _past(c))), "modelled history (not station data)"
+            past = model.hourly_points(await _past(c))
+            predicted, basis = await asyncio.to_thread(model.train, past), "modelled history (not station data)"
         return {
             "change_1h": insights.change_since(series, c["aqi"], now),
             "confidence": insights.confidence(c, stations, series, now),
