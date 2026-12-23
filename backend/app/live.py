@@ -85,17 +85,6 @@ async def _forecast(city: dict) -> list[dict]:
         return []
 
 
-async def _past(city: dict) -> list[dict]:
-    if city["lat"] is None:
-        return []
-    try:
-        series = await forecast.get_past(city["lat"], city["lon"])
-    except (httpx.HTTPError, ValueError):
-        return []
-    until = datetime.now(IST).strftime("%Y-%m-%dT%H:00")
-    return [p for p in series if p["t"] <= until]
-
-
 def build_router(view, find_city, snapshot_value) -> APIRouter:
     """The main module owns the snapshot; these three callables give access to it."""
     router = APIRouter(prefix="/api")
@@ -122,9 +111,6 @@ def build_router(view, find_city, snapshot_value) -> APIRouter:
         measured = model.hourly_points(series) if c["source"] != "modelled" else []
         if len(measured) >= 168:
             predicted, basis = await asyncio.to_thread(model.train, measured), "stored station history"
-        if predicted is None:
-            past = model.hourly_points(await _past(c))
-            predicted, basis = await asyncio.to_thread(model.train, past), "modelled history (not station data)"
         return {
             "change_1h": insights.change_since(series, c["aqi"], now),
             "confidence": insights.confidence(c, stations, series, now),

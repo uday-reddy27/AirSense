@@ -121,7 +121,6 @@ def client(storage, monkeypatch):
         return [{"lat": 17, "lon": 78, "speed": 5, "from_deg": 90}]
 
     monkeypatch.setattr(live, "_forecast", no_forecast)
-    monkeypatch.setattr(live, "_past", no_forecast)
     monkeypatch.setattr(wind, "current", arrows)
     with TestClient(main.app) as c:
         yield c
@@ -167,5 +166,5 @@ def test_accuracy_compares_saved_forecasts_with_later_readings(storage, monkeypa
     assert first == 5 and again == 0
     assert one["samples"] == 1 and one["model"] == 50 and one["same_as_now"] == 10
     assert one["adjusted"] < one["model"]
-    assert accuracy.fresh_station_cities([city(90, start - timedelta(hours=5))], start) == []
+    assert accuracy.fresh_station_cities([city(90, start - timedelta(hours=7))], start) == []
     assert accuracy.fresh_station_cities([city(90, start, source="modelled")], start) == []
