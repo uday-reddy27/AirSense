@@ -3,12 +3,12 @@
 import asyncio
 import json
 import os
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi.testclient import TestClient
 
-from app import ask, history, insights, live, main, model, notify, wind
+from app import accuracy, ask, history, insights, live, main, model, notify, wind
 from app.cpcb import IST
 from app.ratelimit import RateLimiter
 
@@ -24,7 +24,7 @@ def storage(monkeypatch, tmp_path):
 
         monkeypatch.setenv("DATABASE_URL", url)
         with psycopg.connect(url) as con:
-            con.execute("DROP TABLE IF EXISTS hourly, push_subs")
+            con.execute("DROP TABLE IF EXISTS hourly, push_subs, forecast_log")
 
 
 def test_history_and_replay_frames(storage):
@@ -139,3 +139,33 @@ def test_live_endpoints(client):
 def test_push_is_off_until_configured(client):
     body = {"subscription": {"endpoint": "https://fcm.googleapis.com/a", "keys": {"p256dh": "a", "auth": "b"}}, "cities": ["Delhi/Delhi"], "threshold": 200}
     assert client.post("/api/push/subscribe", json=body).status_code == 503
+
+
+def test_accuracy_compares_saved_forecasts_with_later_readings(storage, monkeypatch):
+    start = datetime(2026, 12, 23, 6, 10, tzinfo=timezone.utc)
+    # one point per IST hour, AQI 100 everywhere
+    series = [{"t": f"2026-12-{d}T{h:02d}:00", "aqi": 100, "pm25": 1, "pm10": 1} for d in (23, 24, 25) for h in range(24)]
+
+    async def fake(lat, lon):
+        return {"model": "m", "series": series, "peak": None}
+
+    monkeypatch.setattr(accuracy.forecast, "get_forecast", fake)
+    monkeypatch.setattr(accuracy, "MIN_SAMPLES", 1)
+
+    def city(aqi, at, **extra):
+        return {"id": "Delhi/Delhi", "city": "Delhi", "aqi": aqi, "source": "cpcb", "lat": 28.6, "lon": 77.2, "updated": at.isoformat(), **extra}
+
+    async def go():
+        first = await accuracy.update([city(160, start)], start)
+        again = await accuracy.update([city(160, start)], start)
+        later = start + timedelta(hours=1)
+        await accuracy.update([city(150, later)], later)
+        return first, again, await accuracy.report()
+
+    first, again, report = asyncio.run(go())
+    one = report["leads"][0]
+    assert first == 5 and again == 0
+    assert one["samples"] == 1 and one["model"] == 50 and one["same_as_now"] == 10
+    assert one["adjusted"] < one["model"]
+    assert accuracy.fresh_station_cities([city(90, start - timedelta(hours=5))], start) == []
+    assert accuracy.fresh_station_cities([city(90, start, source="modelled")], start) == []

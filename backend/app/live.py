@@ -13,7 +13,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
-from . import ask, db, forecast, history, insights, model, notify, places, wind
+from . import accuracy, ask, db, forecast, history, insights, model, notify, places, wind
 from .cpcb import IST
 
 log = logging.getLogger("airsense")
@@ -140,6 +140,14 @@ def build_router(view, find_city, snapshot_value) -> APIRouter:
         except db.errors() as exc:
             log.warning("replay unavailable (%s)", type(exc).__name__)
             return {"frames": [], "persistent": db.persistent()}
+
+    @router.get("/accuracy")
+    async def forecast_accuracy():
+        try:
+            return await accuracy.report()
+        except db.errors() as exc:
+            log.warning("accuracy unavailable (%s)", type(exc).__name__)
+            raise HTTPException(503, "Accuracy figures are unavailable right now") from None
 
     @router.get("/wind")
     async def wind_now():

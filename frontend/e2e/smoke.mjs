@@ -45,6 +45,7 @@ try {
   const frames = [0, 1].map((h) => ({ t: new Date(Date.now() - (2 - h) * 3600e3).toISOString(), aqi: { "Delhi/Delhi": 200 + h * 50 } }));
   await page.route(/\/api\/replay\?/, (r) => r.fulfill({ json: { frames, persistent: false } }));
   await page.route("**/api/wind", (r) => r.fulfill({ json: { arrows: [{ lat: 21, lon: 78, speed: 10, from_deg: 90 }] } }));
+  await page.route("**/api/accuracy", (r) => r.fulfill({ json: { min_samples: 24, leads: [{ lead: 1, samples: 30, model: 42, adjusted: 18, same_as_now: 15 }, { lead: 24, samples: 0, model: null, adjusted: null, same_as_now: null }] } }));
   await page.route("**/api/features", (r) => r.fulfill({ json: { push: false, vapid_public_key: null, persistent_history: false } }));
   await page.route("**/api/stream", (r) => r.fulfill({ contentType: "text/event-stream", body: "retry: 60000\n\n" }));
 
@@ -134,6 +135,9 @@ try {
   await page.getByRole("button", { name: "Replay 24 h" }).click();
   await page.getByLabel("Replay time").waitFor();
   await page.getByRole("button", { name: "Back to live" }).click();
+
+  await page.locator("summary", { hasText: "How accurate is the forecast?" }).click();
+  await page.getByText("±18").waitFor();
 
   // theme toggle
   await page.getByRole("button", { name: /Switch to light theme|Switch to dark theme/ }).click();

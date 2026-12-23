@@ -7,6 +7,7 @@ import Search from "./components/Search";
 import Compare from "./components/Compare";
 import Guide from "./components/Guide";
 import Ask from "./components/Ask";
+import Accuracy from "./components/Accuracy";
 import PushToggle from "./components/PushToggle";
 import Toasts from "./components/Toasts";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -273,6 +274,7 @@ export default function App() {
         </section>
 
         <Ask />
+        <Accuracy />
         <Compare cities={compared} onRemove={toggleCompare} onClear={() => setCompareIds([])} onOpen={select} />
         <Guide />
       </main>

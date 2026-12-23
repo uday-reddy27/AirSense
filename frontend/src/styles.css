@@ -324,3 +324,7 @@ html { scroll-behavior: smooth; scrollbar-color: var(--line) transparent; }
 .inline-field select { font: inherit; border-radius: 8px; padding: 4px 8px; }
 .badge { display: inline-block; font-size: 12px; padding: 3px 10px; border-radius: 999px; border: 1px solid currentColor; }
 .badge.high { color: var(--good); } .badge.medium { color: var(--mod); } .badge.low { color: var(--bad); }
+.accuracy { padding: 16px 18px; margin-top: 16px; overflow-x: auto; }
+.accuracy summary { cursor: pointer; font-weight: 600; }
+.accuracy table { width: 100%; border-collapse: collapse; margin-top: 10px; font-size: 14px; }
+.accuracy th, .accuracy td { text-align: left; padding: 6px 8px; border-bottom: 1px solid rgba(127,140,170,.25); }

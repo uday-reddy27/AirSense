@@ -77,6 +77,7 @@ export const api = {
   nearest: (lat, lon, signal) => getJson(`/api/nearest?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, { signal, retries: 0 }),
   insights: (c, profile, signal) => getJson(`/api/insights?${q(c)}&profile=${profile}`, { signal, retries: 1 }),
   replay: (signal) => getJson("/api/replay?hours=24", { signal, retries: 1 }),
+  accuracy: (signal) => getJson("/api/accuracy", { signal, retries: 0 }),
   wind: (signal) => getJson("/api/wind", { signal, retries: 0 }),
   ask: (question, signal) => getJson(`/api/ask?q=${encodeURIComponent(question)}`, { signal, retries: 0 }),
   features: (signal) => getJson("/api/features", { signal, retries: 0 }),
