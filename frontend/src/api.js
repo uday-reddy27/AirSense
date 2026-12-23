@@ -82,6 +82,7 @@ export const api = {
   ask: (question, signal) => getJson(`/api/ask?q=${encodeURIComponent(question)}`, { signal, retries: 0 }),
   features: (signal) => getJson("/api/features", { signal, retries: 0 }),
   subscribe: (subscription, cities, threshold) => postJson("/api/push/subscribe", { subscription, cities, threshold }),
+  watchSafe: (subscription, city, max_aqi) => postJson("/api/push/safe", { subscription, city, max_aqi }),
   unsubscribe: (endpoint) => postJson("/api/push/unsubscribe", { endpoint }),
   health: (signal) => getJson("/api/health", { signal, retries: 0 }),
 };

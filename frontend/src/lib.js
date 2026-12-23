@@ -176,18 +176,26 @@ export function useAsync(load, deps) {
 
 const keyBytes = (b64) => Uint8Array.from(atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
-/** Subscribe this browser to server push for the saved cities (works with the site closed). */
-export async function enablePush(vapidKey, cities, threshold) {
+async function subscription(vapidKey) {
   if (!("serviceWorker" in navigator) || !("PushManager" in window)) throw new Error("This browser does not support push alerts.");
   if ((await Notification.requestPermission()) !== "granted") throw new Error("Notification permission was not granted.");
   const reg = await navigator.serviceWorker.ready;
   const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapidKey) }));
-  await api.subscribe(sub.toJSON(), cities, threshold);
+  return sub.toJSON();
 }
 
+/** Alerts and early warnings for the saved cities, delivered with the site closed. */
+export async function enablePush(vapidKey, cities, threshold) {
+  await api.subscribe(await subscription(vapidKey), cities, threshold);
+}
+
+/** One-time "it's safe now" alert for one city. */
+export async function watchSafe(vapidKey, cityId, maxAqi) {
+  await api.watchSafe(await subscription(vapidKey), cityId, maxAqi);
+}
+
+/** Stops saved-city alerts. The browser subscription stays for one-time alerts. */
 export async function disablePush() {
   const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription();
-  if (!sub) return;
-  await api.unsubscribe(sub.endpoint);
-  await sub.unsubscribe();
+  if (sub) await api.unsubscribe(sub.endpoint);
 }

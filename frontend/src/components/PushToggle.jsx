@@ -27,7 +27,7 @@ export default function PushToggle({ cities, threshold }) {
   };
   return (
     <>
-      <button className="link-btn" onClick={toggle} aria-pressed={on}><Bell size={14} aria-hidden /> {on ? "Turn off push alerts" : "Alert me even when closed"}</button>
+      <button className="link-btn" onClick={toggle} aria-pressed={on}><Bell size={14} aria-hidden /> {on ? "Turn off push alerts" : "Alerts and early warnings"}</button>
       {msg && <span className="muted" role="status">{msg}</span>}
     </>
   );

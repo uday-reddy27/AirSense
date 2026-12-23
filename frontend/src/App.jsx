@@ -8,6 +8,8 @@ import Compare from "./components/Compare";
 import Guide from "./components/Guide";
 import Ask from "./components/Ask";
 import Accuracy from "./components/Accuracy";
+import Home from "./components/Home";
+import TabBar from "./components/TabBar";
 import PushToggle from "./components/PushToggle";
 import Toasts from "./components/Toasts";
 import ErrorBoundary from "./components/ErrorBoundary";
@@ -230,18 +232,17 @@ export default function App() {
       )}
 
       <main id="main">
-        <section className="hero">
-          <div className="card hero-main">
-            <div className="hero-copy">
-              <p className="eyebrow">India · {data?.national.basis === "modelled" ? "modelled" : "measured"} average</p>
-              <h1>{data ? <>Air quality is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span> right now</> : (error ? "Waiting for live data…" : "Checking the air…")}</h1>
-              <p className="muted">{data ? `Across ${coverage(data)}. Updated ${timeAgo(measuredTimes.length ? measuredTimes.sort().pop() : data.fetched_at)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
-              {data && <p className="advice" style={{ borderLeftColor: band(data.national.aqi).color }}>{data.national.advice}</p>}
-            </div>
-            {loading && !error ? <div className="skeleton round" style={{ width: 240, height: 240 }} /> : <Gauge aqi={data?.national.aqi} />}
-          </div>
+        <section className="hero" id="home">
+          {data ? <Home cities={allCities} fallbackId={prefs.favs[0]} onOpen={select} /> : <div className="card skeleton" style={{ minHeight: 420 }} />}
 
-          <div className="card hero-side">
+          <div className="card india">
+            <div className="india-head">
+              <div>
+                <h2>{data ? <>India is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span></> : (error ? "Waiting for live data…" : "Checking the air…")}</h2>
+                <p className="muted">{data ? `Average across ${coverage(data)}. Updated ${timeAgo(measuredTimes.length ? measuredTimes.sort().pop() : data.fetched_at)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
+              </div>
+              {loading && !error ? <div className="skeleton round" style={{ width: 132, height: 132 }} /> : <Gauge aqi={data?.national.aqi} size={132} />}
+            </div>
             <div className="stats">
               <Stat label="Most polluted" value={worst ? worst.city : "–"} sub={worst ? `AQI ${worst.aqi}` : ""} color={worst && band(worst.aqi).color} />
               <Stat label="Cleanest" value={best ? best.city : "–"} sub={best ? `AQI ${best.aqi}` : ""} color={best && band(best.aqi).color} />
@@ -257,7 +258,7 @@ export default function App() {
           </div>
         </section>
 
-        <section className="workspace">
+        <section className="workspace" id="map">
           <div className="map-card card">
             <ErrorBoundary inline label="The map could not be shown.">
               <Suspense fallback={<div className="skeleton fill" />}>
@@ -270,10 +271,10 @@ export default function App() {
               </ErrorBoundary>
             )}
           </div>
-          {loading && !data ? <div className="card skeleton" style={{ minHeight: 420 }} /> : <Rankings cities={cities} selected={selKey} onSelect={select} />}
+          <div id="cities">{loading && !data ? <div className="card skeleton" style={{ minHeight: 420 }} /> : <Rankings cities={cities} selected={selKey} onSelect={select} />}</div>
         </section>
 
-        <Ask />
+        <div id="ask"><Ask /></div>
         <Accuracy />
         <Compare cities={compared} onRemove={toggleCompare} onClear={() => setCompareIds([])} onOpen={select} />
         <Guide />
@@ -287,6 +288,7 @@ export default function App() {
         <p>AQI here is an instant estimate on the India National AQI scale from hourly values. The official CPCB bulletin uses 24-hour averages, so numbers can differ. Not for medical or emergency decisions.</p>
       </footer>
 
+      <TabBar />
       <Toasts items={toasts} onDismiss={dismissToast} />
       <Search open={searchOpen} onClose={() => setSearchOpen(false)} cities={cities} onPick={select} onFound={(c) => { addExtra(c); select(c); }} />
     </div>

@@ -124,6 +124,14 @@ Live updates (SSE), map replay, wind layer, insights (confidence, health advice,
 | History and alerts that survive redeploys | `DATABASE_URL` (Postgres) |
 | Push alerts with the site closed | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`python backend/make_vapid.py`) |
 
+## Your air, early warnings and safe alerts
+
+- **Home screen**: your location or saved city, its nearest station, the change since yesterday and the cleanest hour in the next 24.
+- **Early warnings** (needs push): station-backed cities that are still under your alert level get one notification when the calibrated forecast crosses it within 6 hours. At most one every 12 hours. `GET /api/accuracy` reports how many came true under `warnings`.
+- **Tell me when it's safe** (needs push): `POST /api/push/safe` registers a one-time alert for when a city drops to 100 or below. It expires after 48 hours.
+
+Both alerts are only checked when live CPCB data is configured.
+
 ## Forecast accuracy
 
 For a few major cities (`ACCURACY_CITIES`), forecasts are saved hourly and later compared with the station reading. `GET /api/accuracy` reports the mean absolute error of the raw model, the station-adjusted forecast and a "same as now" baseline. Set `DATABASE_URL` so the record survives redeploys.
