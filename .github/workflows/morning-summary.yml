@@ -1,0 +1,18 @@
+# Sends the Telegram summary at 07:30 IST. Does nothing until the TASK_TOKEN secret exists.
+name: Morning summary
+on:
+  schedule: [{ cron: "0 2 * * *" }]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  send:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Ask the server to send it
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://airsense-98y6.onrender.com' }}
+          TASK_TOKEN: ${{ secrets.TASK_TOKEN }}
+        run: |
+          if [ -z "$TASK_TOKEN" ]; then echo "TASK_TOKEN not set, skipping"; exit 0; fi
+          curl --fail --silent --show-error --retry 3 --retry-delay 30 --retry-all-errors --max-time 120 \
+            -X POST -H "Authorization: Bearer $TASK_TOKEN" "$SITE_URL/api/tasks/summary"

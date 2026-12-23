@@ -40,6 +40,14 @@ try {
   await page.route(/\/api\/forecast\?/, (r) => r.fulfill({ json: { model: "CAMS (Open-Meteo)", series: hourly(96, (i) => 180 + 90 * Math.sin(i / 9)) } }));
   await page.route(/\/api\/history\?/, (r) => r.fulfill({ json: { city: "x", series: hourly(168, (i) => 200 + 60 * Math.sin(i / 12)).map((p, i) => ({ ...p, t: new Date(Date.now() - (168 - i) * 3600e3).toISOString() })), summary: { last_24h: 231, week_ago_24h: 204, change: 27 } } }));
 
+  await page.route(/\/api\/insights\?/, (r) => r.fulfill({ json: { change_1h: 12, confidence: { level: "high", reasons: [] }, advice: { ok: false, text: "Better to stay indoors or keep it light today." }, best_hours: [{ t: "2026-12-23T14:00", aqi: 120 }], model: { aqi: 190, mae: 31, baseline_mae: 40, beats_baseline: true, basis: "stored station history" } } }));
+  await page.route(/\/api\/ask\?/, (r) => r.fulfill({ json: { answer: "Delhi is at AQI 312 right now.", city: "Delhi/Delhi" } }));
+  const frames = [0, 1].map((h) => ({ t: new Date(Date.now() - (2 - h) * 3600e3).toISOString(), aqi: { "Delhi/Delhi": 200 + h * 50 } }));
+  await page.route(/\/api\/replay\?/, (r) => r.fulfill({ json: { frames, persistent: false } }));
+  await page.route("**/api/wind", (r) => r.fulfill({ json: { arrows: [{ lat: 21, lon: 78, speed: 10, from_deg: 90 }] } }));
+  await page.route("**/api/features", (r) => r.fulfill({ json: { push: false, vapid_public_key: null, telegram: false, persistent_history: false } }));
+  await page.route("**/api/stream", (r) => r.fulfill({ contentType: "text/event-stream", body: "retry: 60000\n\n" }));
+
   await page.goto(BASE);
   await page.getByRole("heading", { level: 1, name: /Air quality is/ }).waitFor({ timeout: 15000 });
   assert.match(await page.getByRole("heading", { level: 1 }).innerText(), /Air quality is/);
@@ -113,6 +121,19 @@ try {
   assert.match(await page.getByRole("complementary").innerText(), /Khammam/);
   await page.reload();
   await page.getByRole("complementary").getByRole("heading", { name: "Khammam" }).waitFor();
+
+  // live features: insights, question box, map tools
+  await page.getByRole("heading", { name: "For you" }).waitFor();
+  await page.getByText(/Data confidence:/).waitFor();
+  await page.getByLabel("Your question").fill("How is Delhi now?");
+  await page.getByRole("button", { name: "Ask", exact: true }).click();
+  await page.getByText(/Delhi is at AQI/).waitFor();
+  await page.getByRole("button", { name: "Close details" }).click();
+  await page.getByRole("button", { name: "Wind" }).click();
+  await page.locator(".wind").waitFor();
+  await page.getByRole("button", { name: "Replay 24 h" }).click();
+  await page.getByLabel("Replay time").waitFor();
+  await page.getByRole("button", { name: "Back to live" }).click();
 
   // theme toggle
   await page.getByRole("button", { name: /Switch to light theme|Switch to dark theme/ }).click();

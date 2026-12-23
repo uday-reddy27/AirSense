@@ -6,11 +6,13 @@ import CityPanel from "./components/CityPanel";
 import Search from "./components/Search";
 import Compare from "./components/Compare";
 import Guide from "./components/Guide";
+import Ask from "./components/Ask";
+import PushToggle from "./components/PushToggle";
 import Toasts from "./components/Toasts";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { SCALE, api, band, cityKey, crossings, ink, notify, timeAgo, usePrefs, useSnapshot } from "./lib";
 
-const IndiaMap = lazy(() => import("./components/IndiaMap"));
+const LiveMap = lazy(() => import("./components/LiveMap"));
 
 function readHash() {
   const m = decodeURIComponent(location.hash).match(/^#\/(.+?)\/(.+)$/);
@@ -219,6 +221,7 @@ export default function App() {
                 {[100, 150, 200, 300, 400].map((n) => <option key={n} value={n}>{n}+</option>)}
               </select>
             </label>
+            <PushToggle cities={prefs.favs} threshold={prefs.threshold} />
             {perm === "default" && <button className="link-btn" onClick={askPermission}><Bell size={14} aria-hidden /> Enable notifications</button>}
             {perm === "denied" && <span className="muted"><BellOff size={14} aria-hidden /> Notifications blocked</span>}
           </span>
@@ -257,7 +260,7 @@ export default function App() {
           <div className="map-card card">
             <ErrorBoundary inline label="The map could not be shown.">
               <Suspense fallback={<div className="skeleton fill" />}>
-                {loading && !data ? <div className="skeleton fill" /> : <IndiaMap cities={allCities} selected={selKey} onSelect={select} theme={theme} />}
+                {loading && !data ? <div className="skeleton fill" /> : <LiveMap cities={allCities} selected={selKey} onSelect={select} theme={theme} />}
               </Suspense>
             </ErrorBoundary>
             {selected && (
@@ -269,6 +272,7 @@ export default function App() {
           {loading && !data ? <div className="card skeleton" style={{ minHeight: 420 }} /> : <Rankings cities={cities} selected={selKey} onSelect={select} />}
         </section>
 
+        <Ask />
         <Compare cities={compared} onRemove={toggleCompare} onClear={() => setCompareIds([])} onOpen={select} />
         <Guide />
       </main>

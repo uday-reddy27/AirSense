@@ -5,7 +5,6 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
-import sqlite3
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -17,7 +16,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 
-from . import cpcb, forecast, history, openaq, places
+from . import cpcb, db, forecast, history, live, notify, openaq, places
 from . import schemas as S
 from .cache import SwrCache
 from .ratelimit import RateLimiter
@@ -42,6 +41,10 @@ async def _refresher() -> None:
                 await history.record(snap["cities"])
             except Exception as exc:  # history is a bonus; never break the refresher
                 log.warning("history write failed: %s", type(exc).__name__)
+            try:
+                await notify.send_alerts(snap["cities"])
+            except Exception as exc:
+                log.warning("push alerts failed: %s", type(exc).__name__)
         # While we only have fallback data, keep re-trying the real CPCB feed sooner.
         done = snap is not None and snap.get("source") in ("cpcb", "sample")
         await asyncio.sleep(REFRESH_SECONDS if done else (120 if snap else 30))
@@ -56,14 +59,14 @@ async def lifespan(_: FastAPI):
         task.cancel()
 
 
-VERSION = "2.1.0"
+VERSION = "3.0.0"
 
 app = FastAPI(title="AirSense API", version=VERSION, description="Live India AQI (CPCB, OpenAQ, modelled), forecast and history.", lifespan=lifespan, docs_url="/api/docs", redoc_url=None, openapi_url="/api/openapi.json")
 app.add_middleware(GZipMiddleware, minimum_size=800)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o],
-    allow_methods=["GET"],
+    allow_methods=["GET", "POST"],
     allow_headers=["*"],
 )
 
@@ -230,10 +233,12 @@ async def get_history(state: str = Query(max_length=80), city: str = Query(max_l
     c = _find_city(await view(), state, city)
     try:
         return {"city": c["id"], **await history.get(c["id"], hours)}
-    except (OSError, sqlite3.Error) as exc:  # history is optional: report "no data yet" instead of a 500
+    except db.errors() as exc:  # history is optional: report "no data yet" instead of a 500
         log.warning("history unavailable (%s: %s)", type(exc).__name__, exc)
         return {"city": c["id"], "series": [], "summary": {"last_24h": None, "week_ago_24h": None, "change": None}}
 
+
+app.include_router(live.build_router(view, _find_city, lambda: snapshot_cache.value))
 
 # ---- Frontend (single-container deploy) -------------------------------------
 

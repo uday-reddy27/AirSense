@@ -21,7 +21,8 @@ function icon(c, selected) {
   });
 }
 
-export default function IndiaMap({ cities, selected, onSelect, theme }) {
+export default function IndiaMap({ cities, selected, onSelect, theme, wind }) {
+  const arrows = useRef(null);
   const el = useRef(null);
   const map = useRef(null);
   const tiles = useRef(null);
@@ -77,6 +78,15 @@ export default function IndiaMap({ cities, selected, onSelect, theme }) {
       if (!live.has(k)) { v.marker.remove(); markers.current.delete(k); }
     }
   }, [cities, selected]);
+
+  useEffect(() => {
+    arrows.current?.remove();
+    arrows.current = L.layerGroup((wind || []).map((w) => L.marker([w.lat, w.lon], {
+      interactive: false, keyboard: false, zIndexOffset: -1000,
+      // Meteorological direction is where the wind comes from; the arrow points where it goes.
+      icon: L.divIcon({ className: "wind", iconSize: [28, 28], html: `<span style="transform:rotate(${w.from_deg + 180}deg);font-size:${Math.min(26, 13 + w.speed / 2)}px">↑</span>` }),
+    }))).addTo(map.current);
+  }, [wind]);
 
   useEffect(() => {
     if (!selected) return;
