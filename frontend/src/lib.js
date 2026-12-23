@@ -63,8 +63,11 @@ export function useSnapshot(intervalMs = 60000) {
     function onVisible() { if (!document.hidden) { clearTimeout(timer); tick(); } }
 
     tick();
+    // The server announces each new data set, so the page updates without waiting for the next poll.
+    const stream = "EventSource" in window ? new EventSource("/api/stream") : null;
+    stream?.addEventListener("snapshot", () => { if (gotData.current && !document.hidden) { clearTimeout(timer); tick(); } });
     document.addEventListener("visibilitychange", onVisible);
-    return () => { alive = false; ctl.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
+    return () => { alive = false; stream?.close(); ctl.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [intervalMs]);
 
   return state;
@@ -169,4 +172,22 @@ export function useAsync(load, deps) {
   }, deps);
   useEffect(run, [run]);
   return { ...state, retry: run };
+}
+
+const keyBytes = (b64) => Uint8Array.from(atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
+
+/** Subscribe this browser to server push for the saved cities (works with the site closed). */
+export async function enablePush(vapidKey, cities, threshold) {
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) throw new Error("This browser does not support push alerts.");
+  if ((await Notification.requestPermission()) !== "granted") throw new Error("Notification permission was not granted.");
+  const reg = await navigator.serviceWorker.ready;
+  const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapidKey) }));
+  await api.subscribe(sub.toJSON(), cities, threshold);
+}
+
+export async function disablePush() {
+  const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription();
+  if (!sub) return;
+  await api.unsubscribe(sub.endpoint);
+  await sub.unsubscribe();
 }

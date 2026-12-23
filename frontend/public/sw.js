@@ -1,5 +1,5 @@
 // AirSense service worker: app shell offline, network-first for data.
-const CACHE = "airsense-v2";
+const CACHE = "airsense-v3";
 const SHELL = ["/", "/favicon.svg", "/manifest.webmanifest", "/icon-192.png"];
 
 // Clone synchronously: once the page starts reading the body, clone() would throw.
@@ -19,7 +19,7 @@ self.addEventListener("activate", (e) => {
 self.addEventListener("fetch", (e) => {
   const { request } = e;
   const url = new URL(request.url);
-  if (request.method !== "GET" || url.origin !== location.origin) return; // map tiles etc. go straight to network
+  if (request.method !== "GET" || url.origin !== location.origin || url.pathname === "/api/stream") return; // map tiles etc. go straight to network
   if (url.pathname.startsWith("/api/")) {
     // Fresh data when online; last good answer when offline.
     e.respondWith(fetch(request).then((r) => { if (r.ok && url.pathname === "/api/snapshot") remember(request, r); return r; }).catch(() => caches.match(request).then((r) => r || Response.error())));
@@ -28,4 +28,15 @@ self.addEventListener("fetch", (e) => {
   e.respondWith(
     fetch(request).then((r) => { if (r.ok) remember(request, r); return r; }).catch(() => caches.match(request).then((r) => r || caches.match("/")))
   );
+});
+
+self.addEventListener("push", (e) => {
+  let msg = {};
+  try { msg = e.data.json(); } catch { /* empty push */ }
+  e.waitUntil(self.registration.showNotification(msg.title || "AirSense", { body: msg.body || "", icon: "/icon-192.png", tag: "airsense-alert" }));
+});
+
+self.addEventListener("notificationclick", (e) => {
+  e.notification.close();
+  e.waitUntil(self.clients.openWindow("/"));
 });

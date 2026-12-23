@@ -54,6 +54,12 @@ async function getJson(url, { retries = 2, ...opts } = {}) {
   }
 }
 
+const postJson = async (url, body) => {
+  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  if (!r.ok) throw await toError(r);
+  return r.json();
+};
+
 const q = (c) => `state=${encodeURIComponent(c.state)}&city=${encodeURIComponent(c.city)}`;
 
 export const api = {
@@ -69,5 +75,12 @@ export const api = {
   history: (c, signal) => getJson(`/api/history?${q(c)}`, { signal, retries: 1 }),
   lookup: (name, signal) => getJson(`/api/lookup?q=${encodeURIComponent(name)}`, { signal, retries: 0 }),
   nearest: (lat, lon, signal) => getJson(`/api/nearest?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, { signal, retries: 0 }),
+  insights: (c, profile, signal) => getJson(`/api/insights?${q(c)}&profile=${profile}`, { signal, retries: 1 }),
+  replay: (signal) => getJson("/api/replay?hours=24", { signal, retries: 1 }),
+  wind: (signal) => getJson("/api/wind", { signal, retries: 0 }),
+  ask: (question, signal) => getJson(`/api/ask?q=${encodeURIComponent(question)}`, { signal, retries: 0 }),
+  features: (signal) => getJson("/api/features", { signal, retries: 0 }),
+  subscribe: (subscription, cities, threshold) => postJson("/api/push/subscribe", { subscription, cities, threshold }),
+  unsubscribe: (endpoint) => postJson("/api/push/unsubscribe", { endpoint }),
   health: (signal) => getJson("/api/health", { signal, retries: 0 }),
 };

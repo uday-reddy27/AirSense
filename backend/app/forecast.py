@@ -44,6 +44,26 @@ def build_series(payload: dict) -> list[dict]:
     return series
 
 
+PAST_DAYS = 60
+_past: dict[tuple[float, float], tuple[float, list[dict]]] = {}
+
+
+async def get_past(lat: float, lon: float) -> list[dict]:
+    """Weeks of modelled hourly history, used to train the model before enough station data is stored."""
+    key = (round(lat, 2), round(lon, 2))
+    hit = _past.get(key)
+    if hit and time.monotonic() - hit[0] < 6 * _TTL:
+        return hit[1]
+    async with httpx.AsyncClient(timeout=20) as client:
+        r = await client.get(URL, params={"latitude": lat, "longitude": lon, "hourly": HOURLY, "past_days": PAST_DAYS, "forecast_days": 1, "timezone": "Asia/Kolkata"})
+        r.raise_for_status()
+        series = build_series(r.json())
+    if len(_past) > 100:
+        _past.clear()
+    _past[key] = (time.monotonic(), series)
+    return series
+
+
 async def get_forecast(lat: float, lon: float) -> dict:
     key = (round(lat, 2), round(lon, 2))
     hit = _store.get(key)

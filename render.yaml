@@ -11,6 +11,20 @@ services:
         sync: false   # paste your data.gov.in key in the Render dashboard
       - key: OPENAQ_API_KEY
         sync: false   # optional: free key from openaq.org, adds measured data for cities CPCB lacks
+      - key: DATABASE_URL
+        sync: false   # optional: free Postgres (Neon/Supabase) so history and alerts survive redeploys
+      - key: VAPID_PUBLIC_KEY
+        sync: false   # optional: push alerts, generate with python backend/make_vapid.py
+      - key: VAPID_PRIVATE_KEY
+        sync: false
+      - key: VAPID_SUBJECT
+        sync: false   # mailto:you@example.com
+      - key: TELEGRAM_BOT_TOKEN
+        sync: false   # optional: morning summary
+      - key: TELEGRAM_CHAT_ID
+        sync: false
+      - key: TASK_TOKEN
+        sync: false   # any long random string; same value as the GitHub secret TASK_TOKEN
       - key: RATE_LIMIT_PER_MIN
         value: "120"
       - key: REFRESH_SECONDS

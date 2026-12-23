@@ -48,6 +48,48 @@ function Outlook({ data }) {
   );
 }
 
+const PROFILES = [["general", "Healthy adult"], ["asthma", "Asthma"], ["child", "Child"], ["elderly", "Older adult"], ["runner", "Runner"]];
+const hourLabel = (t) => new Date(t).toLocaleString("en-IN", { weekday: "short", hour: "numeric" });
+const readProfile = () => { try { return localStorage.getItem("airsense-profile") || "general"; } catch { return "general"; } };
+
+function Insights({ city }) {
+  const [profile, setProfile] = useState(readProfile);
+  const [data, setData] = useState(null);
+  useEffect(() => {
+    const ctl = new AbortController();
+    try { localStorage.setItem("airsense-profile", profile); } catch { /* private mode */ }
+    api.insights(city, profile, ctl.signal).then(setData).catch((e) => e.name !== "AbortError" && setData({ failed: true }));
+    return () => ctl.abort();
+  }, [city.id, city.aqi, profile]);
+
+  if (data?.failed) return <section><p className="muted">Insights are unavailable right now.</p></section>;
+  const { change_1h: change, confidence, advice, best_hours: best, model } = data || {};
+  return (
+    <section>
+      <h3>For you</h3>
+      <label className="inline-field">Who is going out?
+        <select value={profile} onChange={(e) => setProfile(e.target.value)}>
+          {PROFILES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
+        </select>
+      </label>
+      {!data ? <div className="skeleton" style={{ height: 90 }} /> : (
+        <>
+          <p><strong>{advice.text}</strong></p>
+          {change != null && change !== 0 && <p className="muted">{change > 0 ? "▲" : "▼"} {Math.abs(change)} since the last stored hour</p>}
+          {best?.length > 0 && <p className="muted">Cleanest hours ahead (forecast): {best.map((h) => `${hourLabel(h.t)} (${h.aqi})`).join(", ")}</p>}
+          <p className={`badge ${confidence.level}`}>Data confidence: {confidence.level}</p>
+          {confidence.reasons.map((r) => <p className="fineprint" key={r}>{r}</p>)}
+          {model && (
+            <p className="muted">Experimental model, same hour tomorrow: <strong>AQI {model.aqi}</strong>
+              <span className="fineprint"> Test error ±{model.mae} vs ±{model.baseline_mae} for “same as now”{model.beats_baseline ? "" : ", so it is not better than that guess here"}. Trained on {model.basis}.</span>
+            </p>
+          )}
+        </>
+      )}
+    </section>
+  );
+}
+
 export default function CityPanel({ city, onClose, saved, onToggleSave, comparing, onToggleCompare }) {
   const [detail, setDetail] = useState(null);
   const [hist, setHist] = useState(null);
@@ -100,6 +142,8 @@ export default function CityPanel({ city, onClose, saved, onToggleSave, comparin
         </div>
       </div>
       <p className="advice">{city.advice}</p>
+
+      <Insights city={city} />
 
       <section>
         <h3>Next 48 hours</h3>
