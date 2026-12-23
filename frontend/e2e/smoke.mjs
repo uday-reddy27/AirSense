@@ -45,7 +45,7 @@ try {
   const frames = [0, 1].map((h) => ({ t: new Date(Date.now() - (2 - h) * 3600e3).toISOString(), aqi: { "Delhi/Delhi": 200 + h * 50 } }));
   await page.route(/\/api\/replay\?/, (r) => r.fulfill({ json: { frames, persistent: false } }));
   await page.route("**/api/wind", (r) => r.fulfill({ json: { arrows: [{ lat: 21, lon: 78, speed: 10, from_deg: 90 }] } }));
-  await page.route("**/api/features", (r) => r.fulfill({ json: { push: false, vapid_public_key: null, telegram: false, persistent_history: false } }));
+  await page.route("**/api/features", (r) => r.fulfill({ json: { push: false, vapid_public_key: null, persistent_history: false } }));
   await page.route("**/api/stream", (r) => r.fulfill({ contentType: "text/event-stream", body: "retry: 60000\n\n" }));
 
   await page.goto(BASE);

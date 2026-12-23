@@ -6,11 +6,10 @@ import asyncio
 import json
 import logging
 import os
-import secrets
-from datetime import datetime, timezone
+from datetime import datetime
 
 import httpx
-from fastapi import APIRouter, Header, HTTPException, Query, Request
+from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
@@ -159,7 +158,7 @@ def build_router(view, find_city, snapshot_value) -> APIRouter:
     async def features():
         return {
             "push": notify.push_enabled(), "vapid_public_key": os.getenv("VAPID_PUBLIC_KEY", "").strip() or None,
-            "telegram": notify.telegram_enabled(), "persistent_history": db.persistent(),
+            "persistent_history": db.persistent(),
         }
 
     @router.post("/push/subscribe")
@@ -176,20 +175,5 @@ def build_router(view, find_city, snapshot_value) -> APIRouter:
     async def push_unsubscribe(body: UnsubscribeBody):
         await notify.unsubscribe(body.endpoint)
         return {"ok": True}
-
-    @router.post("/tasks/summary")
-    async def morning_summary(authorization: str = Header("")):
-        token = os.getenv("TASK_TOKEN", "").strip()
-        if not token or not notify.telegram_enabled():
-            raise HTTPException(503, "Morning summary is not set up")
-        if not secrets.compare_digest(authorization.encode(), f"Bearer {token}".encode()):
-            raise HTTPException(401, "Bad token")
-        v = await view()
-        wanted = os.getenv("SUMMARY_CITIES", "Hyderabad,Delhi,Mumbai,Bengaluru").split(",")
-        try:
-            await notify.send_telegram(notify.summary_text(v.snap["national"], v.snap["cities"], wanted))
-        except (httpx.HTTPError, RuntimeError):
-            raise HTTPException(502, "Telegram could not be reached") from None
-        return {"ok": True, "sent_at": datetime.now(timezone.utc).isoformat()}
 
     return router

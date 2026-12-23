@@ -136,10 +136,6 @@ def test_live_endpoints(client):
     assert client.get("/api/features").json()["push"] is False
 
 
-def test_protected_routes_are_off_or_need_a_token(client, monkeypatch):
+def test_push_is_off_until_configured(client):
     body = {"subscription": {"endpoint": "https://fcm.googleapis.com/a", "keys": {"p256dh": "a", "auth": "b"}}, "cities": ["Delhi/Delhi"], "threshold": 200}
     assert client.post("/api/push/subscribe", json=body).status_code == 503
-    assert client.post("/api/tasks/summary").status_code == 503
-    for k in ("TASK_TOKEN", "TELEGRAM_BOT_TOKEN", "TELEGRAM_CHAT_ID"):
-        monkeypatch.setenv(k, "x")
-    assert client.post("/api/tasks/summary", headers={"Authorization": "Bearer nope"}).status_code == 401

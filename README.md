@@ -123,4 +123,3 @@ Live updates (SSE), map replay, wind layer, insights (confidence, health advice,
 |---|---|
 | History and alerts that survive redeploys | `DATABASE_URL` (Postgres) |
 | Push alerts with the site closed | `VAPID_PUBLIC_KEY`, `VAPID_PRIVATE_KEY`, `VAPID_SUBJECT` (`python backend/make_vapid.py`) |
-| Telegram summary at 07:30 IST | `TELEGRAM_BOT_TOKEN`, `TELEGRAM_CHAT_ID`, `TASK_TOKEN` (also a GitHub Actions secret), optional `SUMMARY_CITIES` |
