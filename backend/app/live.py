@@ -63,6 +63,10 @@ class SubscribeBody(BaseModel):
     threshold: int = Field(ge=50, le=500)
 
 
+class TestBody(BaseModel):
+    subscription: Subscription
+
+
 class SafeBody(BaseModel):
     subscription: Subscription
     city: str = Field(max_length=170)
@@ -173,6 +177,17 @@ def build_router(view, find_city, snapshot_value) -> APIRouter:
         if not await notify.subscribe(body.subscription.model_dump(), body.cities, body.threshold):
             raise HTTPException(503, "Alert list is full")
         return {"ok": True}
+
+    @router.post("/push/test")
+    async def push_test(body: TestBody):
+        if not notify.push_enabled():
+            raise HTTPException(503, "Push alerts are not set up on this server")
+        if not notify.allowed_endpoint(body.subscription.endpoint):
+            raise HTTPException(422, "Unsupported push service")
+        status = await notify.send_test(body.subscription.model_dump())
+        if status is None:
+            raise HTTPException(429, "Wait 30 seconds before sending another test")
+        return {"ok": status in (200, 201, 202), "status": status}
 
     @router.post("/push/safe")
     async def push_safe(body: SafeBody):

@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+import time
 from urllib.parse import urlsplit
 
 
@@ -61,6 +62,30 @@ def _send(sub: dict, payload: str) -> int:
         return 201
     except WebPushException as exc:
         return exc.response.status_code if exc.response is not None else 0
+
+
+TEST_GAP = 30  # seconds between test notifications to one device
+_tested: dict[str, float] = {}
+
+
+async def send_test(sub: dict) -> int | None:
+    """Push a fixed message now. Returns the push service status, None if asked too soon."""
+    now = time.monotonic()
+    for key, at in list(_tested.items()):
+        if now - at >= TEST_GAP:
+            del _tested[key]
+    if sub["endpoint"] in _tested or len(_tested) >= MAX_SUBS:
+        return None
+    _tested[sub["endpoint"]] = now
+    payload = json.dumps({"title": "AirSense test", "body": "Notifications are working on this device."})
+    try:
+        status = await asyncio.to_thread(_send, sub, payload)
+    except Exception as exc:  # bad VAPID key, network failure
+        log.warning("test push failed: %s", type(exc).__name__)
+        return 0
+    if status != 201:
+        log.warning("test push failed with status %s", status)
+    return status
 
 
 async def send_alerts(snapshot_cities: list[dict]) -> int:

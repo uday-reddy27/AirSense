@@ -176,11 +176,23 @@ export function useAsync(load, deps) {
 
 const keyBytes = (b64) => Uint8Array.from(atob((b64 + "=".repeat((4 - (b64.length % 4)) % 4)).replace(/-/g, "+").replace(/_/g, "/")), (c) => c.charCodeAt(0));
 
+const sameBytes = (buffer, bytes) => {
+  if (!buffer) return true; // browser does not expose it
+  const old = new Uint8Array(buffer);
+  return old.length === bytes.length && old.every((v, i) => v === bytes[i]);
+};
+
 async function subscription(vapidKey) {
-  if (!("serviceWorker" in navigator) || !("PushManager" in window)) throw new Error("This browser does not support push alerts.");
+  if (!("serviceWorker" in navigator) || !("PushManager" in window)) {
+    throw new Error("This browser can't receive push alerts. On iPhone, add AirSense to your Home Screen and open it from there.");
+  }
   if ((await Notification.requestPermission()) !== "granted") throw new Error("Notification permission was not granted.");
   const reg = await navigator.serviceWorker.ready;
-  const sub = (await reg.pushManager.getSubscription()) || (await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: keyBytes(vapidKey) }));
+  const key = keyBytes(vapidKey);
+  let sub = await reg.pushManager.getSubscription();
+  // A subscription made with an older server key is rejected by the push service.
+  if (sub && !sameBytes(sub.options?.applicationServerKey, key)) { await sub.unsubscribe(); sub = null; }
+  sub ||= await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: key });
   return sub.toJSON();
 }
 
@@ -192,6 +204,18 @@ export async function enablePush(vapidKey, cities, threshold) {
 /** One-time "it's safe now" alert for one city. */
 export async function watchSafe(vapidKey, cityId, maxAqi) {
   await api.watchSafe(await subscription(vapidKey), cityId, maxAqi);
+}
+
+/** Sends one notification to this device and explains any failure. */
+export async function testPush(vapidKey) {
+  const { ok, status } = await api.testPush(await subscription(vapidKey));
+  if (ok) return "Sent. It should appear in a few seconds. If not, allow notifications for your browser in the device settings.";
+  if (status === 401 || status === 403) return "The push service rejected the server's keys. Check that the two VAPID keys on the server are a pair.";
+  if (status === 404 || status === 410) {
+    await (await (await navigator.serviceWorker.ready).pushManager.getSubscription())?.unsubscribe();
+    return "This device's subscription had expired. Tap the test button again.";
+  }
+  return `The notification could not be sent (status ${status}).`;
 }
 
 /** Stops saved-city alerts. The browser subscription stays for one-time alerts. */

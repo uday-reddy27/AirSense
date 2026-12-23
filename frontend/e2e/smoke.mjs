@@ -150,6 +150,8 @@ try {
   await phone.route("**/api/features", (r) => r.fulfill({ json: { push: true, vapid_public_key: "BA", persistent_history: true } }));
   await phone.goto(BASE);
   await phone.getByRole("heading", { name: /air like where you are/ }).waitFor();
+  await phone.getByRole("button", { name: "Send test notification" }).waitFor(); // visible without saved cities
+  assert.ok(await phone.getByRole("button", { name: "Alerts and early warnings" }).isDisabled());
   await phone.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Cities" }).click();
   await phone.locator(".rank-row", { hasText: "Delhi" }).click();
   await phone.getByRole("button", { name: /Tell me when/ }).waitFor();
