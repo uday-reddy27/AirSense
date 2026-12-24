@@ -4,7 +4,10 @@ import "@fontsource-variable/inter";
 import "@fontsource-variable/space-grotesk";
 import App from "./App";
 import ErrorBoundary from "./components/ErrorBoundary";
+import { watchErrors } from "./report";
 import "./styles.css";
+
+watchErrors();
 
 createRoot(document.getElementById("root")).render(
   <React.StrictMode>

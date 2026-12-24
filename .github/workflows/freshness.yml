@@ -1,0 +1,29 @@
+# Fails, so GitHub notifies you, when the live site is down or serving old data.
+# Separate from keep-alive so a bad hour sends one message, not six.
+name: Data freshness
+on:
+  schedule: [{ cron: "25 * * * *" }]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Check the live site's data
+        env:
+          SITE_URL: ${{ vars.SITE_URL || 'https://airsense-98y6.onrender.com' }}
+        run: |
+          curl --fail --silent --show-error --retry 3 --retry-delay 20 --max-time 90 "$SITE_URL/api/health" > health.json
+          cat health.json; echo
+          python3 - <<'PY'
+          import json, sys
+          h = json.load(open("health.json"))
+          problems = []
+          if h.get("source") != "cpcb":
+              problems.append(f"not serving CPCB data (source: {h.get('source')}, error: {h.get('last_error')})")
+          if (h.get("snapshot_age_s") or 0) > 3600:
+              problems.append("the server has not refreshed for over an hour")
+          if (h.get("reading_age_s") or 0) > 4 * 3600:
+              problems.append("the newest CPCB reading is over 4 hours old")
+          sys.exit("Problem: " + "; ".join(problems) if problems else 0)
+          PY
