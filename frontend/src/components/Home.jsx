@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, LocateFixed, Minus } from "lucide-react";
 import SafeAlert from "./SafeAlert";
+import LanguagePicker from "./LanguagePicker";
+import { bandAdvice, bandName, personalAdvice, useLang } from "../i18n";
 import { api, band, ink, timeAgo } from "../lib";
 import { nearestStation, nextHours, sinceYesterday } from "../home";
 
@@ -28,6 +30,7 @@ export default function Home({ cities, fallbackId, onOpen }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [extra, setExtra] = useState({});
+  const [lang, setLang] = useLang();
 
   const locate = useCallback(() => {
     if (!("geolocation" in navigator)) { setError("This browser can't share a location."); return; }
@@ -91,10 +94,11 @@ export default function Home({ cities, fallbackId, onOpen }) {
       <div className="home-now">
         <strong className="home-aqi" style={{ color: ink(b.color) }}>{city.aqi ?? "–"}</strong>
         <div>
-          <p className="home-band">{b.label}</p>
-          <p>{data.insights?.advice.text ?? city.advice}</p>
+          <p className="home-band">{bandName(b.label, lang)}</p>
+          <p lang={lang}>{data.insights ? personalAdvice(data.insights.advice.text, lang) : bandAdvice(b.label, city.advice, lang)}</p>
         </div>
       </div>
+      <LanguagePicker lang={lang} onChange={setLang} />
 
       <dl className="facts">
         <div><dt>Nearest station</dt><dd>{station ? <>{station.name.split(",")[0]} <b>{station.aqi}</b><small>{station.distance.toFixed(1)} km away</small></> : <>City average<small>{city.station_count} station{city.station_count === 1 ? "" : "s"}</small></>}</dd></div>

@@ -17,6 +17,7 @@ SCHEMA = (
     "CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, sub TEXT NOT NULL, cities TEXT NOT NULL, threshold INTEGER NOT NULL, above TEXT NOT NULL DEFAULT '')",
     "CREATE TABLE IF NOT EXISTS safe_watch (endpoint TEXT NOT NULL, city_id TEXT NOT NULL, sub TEXT NOT NULL, max_aqi INTEGER NOT NULL, created TEXT NOT NULL, PRIMARY KEY (endpoint, city_id))",
     "CREATE TABLE IF NOT EXISTS warnings (endpoint TEXT NOT NULL, city_id TEXT NOT NULL, made TEXT NOT NULL, deadline TEXT NOT NULL, threshold INTEGER NOT NULL, hit INTEGER, PRIMARY KEY (endpoint, city_id, made))",
+    "CREATE TABLE IF NOT EXISTS quiet (endpoint TEXT PRIMARY KEY, start_hour INTEGER NOT NULL, end_hour INTEGER NOT NULL)",
     "CREATE TABLE IF NOT EXISTS forecast_log (city_id TEXT NOT NULL, made TEXT NOT NULL, lead INTEGER NOT NULL, target TEXT NOT NULL, station_now INTEGER NOT NULL, model INTEGER NOT NULL, adjusted INTEGER NOT NULL, actual INTEGER, PRIMARY KEY (city_id, made, lead))",
 )
 

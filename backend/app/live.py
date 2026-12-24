@@ -67,6 +67,17 @@ class TestBody(BaseModel):
     subscription: Subscription
 
 
+class QuietBody(BaseModel):
+    endpoint: str = Field(max_length=600)
+    start: int | None = Field(default=None, ge=0, le=23)
+    end: int | None = Field(default=None, ge=0, le=23)
+
+
+class CancelSafeBody(BaseModel):
+    endpoint: str = Field(max_length=600)
+    city: str = Field(max_length=170)
+
+
 class SafeBody(BaseModel):
     subscription: Subscription
     city: str = Field(max_length=170)
@@ -188,6 +199,22 @@ def build_router(view, find_city, snapshot_value) -> APIRouter:
         if status is None:
             raise HTTPException(429, "Wait 30 seconds before sending another test")
         return {"ok": status in (200, 201, 202), "status": status}
+
+    @router.post("/push/status")
+    async def push_status(body: UnsubscribeBody):
+        return await notify.status(body.endpoint)
+
+    @router.post("/push/quiet")
+    async def push_quiet(body: QuietBody):
+        if not notify.allowed_endpoint(body.endpoint):
+            raise HTTPException(422, "Unsupported push service")
+        await notify.set_quiet(body.endpoint, body.start, body.end)
+        return {"ok": True}
+
+    @router.post("/push/safe/cancel")
+    async def push_safe_cancel(body: CancelSafeBody):
+        await notify.cancel_safe(body.endpoint, body.city)
+        return {"ok": True}
 
     @router.post("/push/safe")
     async def push_safe(body: SafeBody):

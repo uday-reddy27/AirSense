@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "./api";
+import { bandAdvice, bandName, readLang } from "./i18n";
 
 export { api };
 
@@ -129,9 +130,20 @@ export async function notify(title, body) {
   } catch { /* notifications are best-effort */ }
 }
 
+function wrap(g, text, width) {
+  const lines = [""];
+  for (const word of text.split(" ")) {
+    const next = lines[lines.length - 1] ? `${lines[lines.length - 1]} ${word}` : word;
+    if (g.measureText(next).width > width && lines[lines.length - 1]) lines.push(word);
+    else lines[lines.length - 1] = next;
+  }
+  return lines;
+}
+
 /** Draw a 1200x630 share card for a city and share it (or download it). */
 export async function shareCity(city) {
   const b = band(city.aqi);
+  const lang = readLang();
   const cv = document.createElement("canvas");
   cv.width = 1200; cv.height = 630;
   const g = cv.getContext("2d");
@@ -139,10 +151,12 @@ export async function shareCity(city) {
   const grad = g.createRadialGradient(950, 120, 20, 950, 120, 700);
   grad.addColorStop(0, b.color + "88"); grad.addColorStop(1, "#0a0e1a00");
   g.fillStyle = grad; g.fillRect(0, 0, 1200, 630);
-  g.fillStyle = "#eef2ff"; g.font = "700 76px system-ui, sans-serif"; g.fillText(city.city, 70, 170);
-  g.fillStyle = "#8b95b0"; g.font = "400 34px system-ui, sans-serif"; g.fillText(city.state + (city.source === "modelled" ? " · modelled estimate" : ""), 70, 225);
-  g.fillStyle = b.color; g.font = "700 230px system-ui, sans-serif"; g.fillText(String(city.aqi ?? "–"), 70, 470);
-  g.fillStyle = "#eef2ff"; g.font = "600 52px system-ui, sans-serif"; g.fillText(`${b.label} · India AQI`, 70, 545);
+  g.fillStyle = "#eef2ff"; g.font = "700 76px system-ui, sans-serif"; g.fillText(city.city, 70, 130);
+  g.fillStyle = "#8b95b0"; g.font = "400 34px system-ui, sans-serif"; g.fillText(city.state + (city.source === "modelled" ? " · modelled estimate" : ""), 70, 180);
+  g.fillStyle = b.color; g.font = "700 230px system-ui, sans-serif"; g.fillText(String(city.aqi ?? "–"), 70, 390);
+  g.fillStyle = "#eef2ff"; g.font = "600 52px system-ui, sans-serif"; g.fillText(`${bandName(b.label, lang)} · India AQI`, 70, 460);
+  g.font = "400 30px system-ui, sans-serif";
+  wrap(g, bandAdvice(b.label, city.advice || "", lang), 1060).slice(0, 2).forEach((line, i) => g.fillText(line, 70, 508 + i * 40));
   g.fillStyle = "#8b95b0"; g.font = "400 28px system-ui, sans-serif"; g.fillText("AirSense · " + new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }), 70, 592);
   const url = `${location.origin}/#/${encodeURIComponent(city.state)}/${encodeURIComponent(city.city)}`;
   const text = `${city.city}: AQI ${city.aqi} (${b.label}) right now`;
@@ -216,6 +230,12 @@ export async function testPush(vapidKey) {
     return "This device's subscription had expired. Tap the test button again.";
   }
   return `The notification could not be sent (status ${status}).`;
+}
+
+/** This device's push endpoint, without asking for any permission. */
+export async function currentEndpoint() {
+  const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
+  return sub?.endpoint || null;
 }
 
 /** Stops saved-city alerts. The browser subscription stays for one-time alerts. */

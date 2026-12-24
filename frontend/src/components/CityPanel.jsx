@@ -4,6 +4,8 @@ import Gauge from "./Gauge";
 import Chart from "./Chart";
 import Trend from "./Trend";
 import SafeAlert from "./SafeAlert";
+import LanguagePicker from "./LanguagePicker";
+import { personalAdvice, useLang } from "../i18n";
 import { api, band, ink, shareCity, timeAgo } from "../lib";
 
 const LIMITS = { "PM2.5": 60, PM10: 100, "NO₂": 80, "SO₂": 80, CO: 2, "O₃": 100, "NH₃": 400 };
@@ -56,6 +58,7 @@ const readProfile = () => { try { return localStorage.getItem("airsense-profile"
 function Insights({ city }) {
   const [profile, setProfile] = useState(readProfile);
   const [data, setData] = useState(null);
+  const [lang, setLang] = useLang();
   useEffect(() => {
     const ctl = new AbortController();
     try { localStorage.setItem("airsense-profile", profile); } catch { /* private mode */ }
@@ -73,9 +76,10 @@ function Insights({ city }) {
           {PROFILES.map(([v, label]) => <option key={v} value={v}>{label}</option>)}
         </select>
       </label>
+      <LanguagePicker lang={lang} onChange={setLang} />
       {!data ? <div className="skeleton" style={{ height: 90 }} /> : (
         <>
-          <p><strong>{advice.text}</strong></p>
+          <p lang={lang}><strong>{personalAdvice(advice.text, lang)}</strong></p>
           {change != null && change !== 0 && <p className="muted">{change > 0 ? "▲" : "▼"} {Math.abs(change)} since the last stored hour</p>}
           {best?.length > 0 && <p className="muted">Cleanest hours ahead (forecast): {best.map((h) => `${hourLabel(h.t)} (${h.aqi})`).join(", ")}</p>}
           <p className={`badge ${confidence.level}`}>Data confidence: {confidence.level}</p>

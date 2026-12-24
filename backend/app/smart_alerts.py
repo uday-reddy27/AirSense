@@ -61,13 +61,14 @@ def _drop(endpoint: str, city_id: str):
 
 async def send_safe(cities: dict[str, dict], now: datetime) -> int:
     rows = await db.run(lambda cur: cur.all("SELECT endpoint, city_id, sub, max_aqi, created FROM safe_watch"))
+    quiet = await notify.quiet_now(now)
     sent = 0
     for endpoint, city_id, sub, limit, created in rows:
         if now - _parse(created) > SAFE_TTL:
             await db.run(_drop(endpoint, city_id))
             continue
         c = cities.get(city_id)
-        if not c or c["aqi"] is None or c["aqi"] > limit:
+        if endpoint in quiet or not c or c["aqi"] is None or c["aqi"] > limit:
             continue
         status = await _push(sub, f"{c['city']} is clear now", f"AQI {c['aqi']}, at or below your {limit} limit.")
         if status in (201, 404, 410):  # delivered or gone; otherwise retry next refresh
@@ -89,8 +90,11 @@ async def _crossing_for(city: dict, threshold: int, now: datetime) -> datetime |
 async def send_warnings(cities: dict[str, dict], now: datetime) -> int:
     subs = await db.run(lambda cur: cur.all("SELECT endpoint, sub, cities, threshold FROM push_subs"))
     recent = set(await db.run(lambda cur: cur.all("SELECT endpoint, city_id FROM warnings WHERE made>?", (_stamp(now - QUIET),))))
+    quiet = await notify.quiet_now(now)
     sent = 0
     for endpoint, sub, wanted, threshold in subs:
+        if endpoint in quiet:
+            continue
         for city_id in json.loads(wanted):
             c = cities.get(city_id)
             # only station cities that are still below the limit

@@ -11,6 +11,7 @@ import Accuracy from "./components/Accuracy";
 import Home from "./components/Home";
 import TabBar from "./components/TabBar";
 import PushToggle from "./components/PushToggle";
+import Alerts from "./components/Alerts";
 import Toasts from "./components/Toasts";
 import ErrorBoundary from "./components/ErrorBoundary";
 import { SCALE, api, band, cityKey, crossings, ink, notify, timeAgo, usePrefs, useSnapshot } from "./lib";
@@ -211,7 +212,7 @@ export default function App() {
       ))}
 
       <section className="saved" aria-label="Saved cities and alerts">
-          <Star size={14} aria-hidden />
+          {saved.length > 0 && <Star size={14} aria-hidden />}
           {saved.map((c) => (
             <button key={c.id} className={`saved-chip${selKey === c.id ? " on" : ""}`} onClick={() => select(c)}>
               <i style={{ background: band(c.aqi).color }} />{c.city}<b>{c.aqi ?? "–"}</b>
@@ -224,10 +225,11 @@ export default function App() {
               </select>
             </label>
             <PushToggle cities={prefs.favs} threshold={prefs.threshold} />
-            {perm === "default" && <button className="link-btn" onClick={askPermission}><Bell size={14} aria-hidden /> Enable notifications</button>}
+            {perm === "default" && saved.length > 0 && <button className="link-btn" onClick={askPermission}><Bell size={14} aria-hidden /> Enable notifications</button>}
             {perm === "denied" && <span className="muted"><BellOff size={14} aria-hidden /> Notifications blocked</span>}
           </span>
       </section>
+      <Alerts saved={saved} onRemove={prefs.toggle} />
 
       <main id="main">
         <section className="hero" id="home">
