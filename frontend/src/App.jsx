@@ -1,5 +1,6 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Moon, Sun, Search as SearchIcon, Radio, AlertTriangle, Wind, Bell, BellOff, Star, LocateFixed } from "lucide-react";
+import { Moon, Sun, Search as SearchIcon, Radio, AlertTriangle, Bell, BellOff, Star, LocateFixed } from "lucide-react";
+import Logo from "./components/Logo";
 import Gauge from "./components/Gauge";
 import Rankings from "./components/Rankings";
 import CityPanel from "./components/CityPanel";
@@ -28,7 +29,7 @@ function useTheme() {
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem("airsense-theme", theme); } catch { /* private mode */ }
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0a0e1a" : "#f4f6fb");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0d1117" : "#eef0f2");
   }, [theme]);
   return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];
 }
@@ -42,6 +43,20 @@ function coverage(data) {
     return `${n.measured_cities} cities measured by ${n.stations} stations` + (modelled ? ` plus ${modelled} modelled` : "");
   }
   return data.source === "sample" ? `${n.cities} sample cities` : `${n.cities} modelled cities`;
+}
+
+/** True once the element has been near the screen. Keeps the map unloaded until it is wanted. */
+function useSeen() {
+  const [seen, setSeen] = useState(false);
+  const ref = useCallback((node) => {
+    if (!node) return;
+    if (!("IntersectionObserver" in window)) { setSeen(true); return; }
+    const io = new IntersectionObserver((entries) => {
+      if (entries.some((e) => e.isIntersecting)) { setSeen(true); io.disconnect(); }
+    }, { rootMargin: "300px" });
+    io.observe(node);
+  }, []);
+  return [ref, seen];
 }
 
 function Stat({ label, value, sub, color }) {
@@ -59,6 +74,11 @@ export default function App() {
   const [theme, toggleTheme] = useTheme();
   const [selKey, setSelKey] = useState(readHash);
   const [searchOpen, setSearchOpen] = useState(false);
+  // Which screen a phone is showing. Wider screens show every section.
+  const [view, setView] = useState("home");
+  const [mapRef, mapSeen] = useSeen();
+  const showView = useCallback((v) => { setView(v); window.scrollTo(0, 0); }, []);
+  const screen = (name) => ({ "data-screen": name, "data-active": view === name });
   const [, force] = useState(0);
   const prefs = usePrefs();
   const [alerts, setAlerts] = useState([]);
@@ -168,10 +188,9 @@ export default function App() {
   return (
     <div className="app">
       <a className="skip" href="#main">Skip to content</a>
-      <div className="ambient" aria-hidden />
       <header className="top">
-        <a className="brand" href="#/" onClick={close}>
-          <span className="logo"><Wind size={18} /></span>
+        <a className="brand" href="#/" onClick={() => { close(); showView("home"); }}>
+          <Logo />
           <span>AirSense</span>
         </a>
         <button className="search-btn" onClick={() => setSearchOpen(true)} aria-label="Search cities">
@@ -216,7 +235,7 @@ export default function App() {
       ))}
 
       <main id="main">
-        <section className="hero" id="home">
+        <section className="hero" {...screen("home")}>
           {data ? <Home cities={allCities} fallbackId={prefs.favs[0]} onOpen={select} /> : <div className="card skeleton" style={{ minHeight: 420 }} />}
 
           <div className="card india">
@@ -242,57 +261,62 @@ export default function App() {
           </div>
         </section>
 
-        <section className="saved" aria-label="Saved cities and alerts">
-            {saved.length > 0 && <Star size={14} aria-hidden />}
-            {saved.map((c) => (
+        <section className="card alerts-block" aria-label="Saved cities and alerts" {...screen("alerts")}>
+          <h2>Alerts</h2>
+          <div className="saved">
+            {saved.length > 0 ? saved.map((c) => (
               <button key={c.id} className={`saved-chip${selKey === c.id ? " on" : ""}`} onClick={() => select(c)}>
                 <i style={{ background: band(c.aqi).color }} />{c.city}<b>{c.aqi ?? "–"}</b>
               </button>
-            ))}
-            <span className="saved-alert">
-              <label>Alert at AQI
-                <select value={prefs.threshold} onChange={(e) => prefs.setThreshold(Number(e.target.value))}>
-                  {[100, 150, 200, 300, 400].map((n) => <option key={n} value={n}>{n}+</option>)}
-                </select>
-              </label>
-              <PushToggle cities={prefs.favs} threshold={prefs.threshold} />
-              {perm === "default" && saved.length > 0 && <button className="link-btn" onClick={askPermission}><Bell size={14} aria-hidden /> Enable notifications</button>}
-              {perm === "denied" && <span className="muted"><BellOff size={14} aria-hidden /> Notifications blocked</span>}
-            </span>
+            )) : <p className="muted"><Star size={14} aria-hidden /> Saved cities appear here. Open a city and tap the star.</p>}
+          </div>
+          <div className="saved-alert">
+            <label>Alert at AQI
+              <select value={prefs.threshold} onChange={(e) => prefs.setThreshold(Number(e.target.value))}>
+                {[100, 150, 200, 300, 400].map((n) => <option key={n} value={n}>{n}+</option>)}
+              </select>
+            </label>
+            <PushToggle cities={prefs.favs} threshold={prefs.threshold} />
+            {perm === "default" && saved.length > 0 && <button className="link-btn" onClick={askPermission}><Bell size={14} aria-hidden /> Enable notifications</button>}
+            {perm === "denied" && <span className="muted"><BellOff size={14} aria-hidden /> Notifications blocked</span>}
+          </div>
+          <Alerts saved={saved} onRemove={prefs.toggle} />
         </section>
-        <Alerts saved={saved} onRemove={prefs.toggle} />
 
-        <section className="workspace" id="map">
-          <div className="map-card card">
+        <section className="workspace">
+          <div className="map-card card" ref={mapRef} {...screen("map")}>
             <ErrorBoundary inline label="The map could not be shown.">
               <Suspense fallback={<div className="skeleton fill" />}>
-                {loading && !data ? <div className="skeleton fill" /> : <LiveMap cities={allCities} selected={selKey} onSelect={select} theme={theme} />}
+                {!mapSeen || (loading && !data) ? <div className="skeleton fill" /> : <LiveMap cities={allCities} selected={selKey} onSelect={select} theme={theme} />}
               </Suspense>
             </ErrorBoundary>
-            {selected && (
-              <ErrorBoundary inline label="Details could not be shown.">
-                <CityPanel key={selected.id} city={selected} onClose={close} saved={prefs.favs.includes(selected.id)} onToggleSave={() => prefs.toggle(selected.id)} comparing={compareIds.includes(selected.id)} onToggleCompare={() => toggleCompare(selected.id)} />
-              </ErrorBoundary>
-            )}
           </div>
-          <div id="cities">{loading && !data ? <div className="card skeleton" style={{ minHeight: 420 }} /> : <Rankings cities={cities} selected={selKey} onSelect={select} />}</div>
+          <div {...screen("cities")}>{loading && !data ? <div className="card skeleton" style={{ minHeight: 420 }} /> : <Rankings cities={cities} selected={selKey} onSelect={select} />}</div>
         </section>
 
-        <div id="ask"><Ask /></div>
-        <Accuracy />
-        <Compare cities={compared} onRemove={toggleCompare} onClear={() => setCompareIds([])} onOpen={select} />
-        <Guide />
+        <div {...screen("cities")}><Compare cities={compared} onRemove={toggleCompare} onClear={() => setCompareIds([])} onOpen={select} /></div>
+        <div className="stack" {...screen("ask")}>
+          <Ask />
+          <Accuracy />
+          <Guide />
+        </div>
       </main>
 
-      <footer className="foot">
+      {selected && (
+        <ErrorBoundary inline label="Details could not be shown.">
+          <CityPanel key={selected.id} city={selected} onClose={close} saved={prefs.favs.includes(selected.id)} onToggleSave={() => prefs.toggle(selected.id)} comparing={compareIds.includes(selected.id)} onToggleCompare={() => toggleCompare(selected.id)} />
+        </ErrorBoundary>
+      )}
+
+      <footer className="foot" {...screen("ask")}>
         <p>
           Readings: <a href="https://www.data.gov.in/resource/real-time-air-quality-index-various-locations" target="_blank" rel="noreferrer">CPCB via data.gov.in</a> (Government Open Data License – India), plus <a href="https://openaq.org" target="_blank" rel="noreferrer">OpenAQ</a> stations where CPCB has none.
-          Forecast: <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noreferrer">Open-Meteo</a> CAMS model. Map © OpenStreetMap contributors. Dashed map pins are modelled estimates for cities with no current CPCB feed.{data?.ignored_readings ? ` ${data.ignored_readings} readings outside plausible ranges (likely unit or sensor errors) were ignored.` : ""}
+          Forecast: <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noreferrer">Open-Meteo</a> CAMS model. Map © OpenStreetMap contributors. Dashed map squares are modelled estimates for cities with no current CPCB feed.{data?.ignored_readings ? ` ${data.ignored_readings} readings outside plausible ranges (likely unit or sensor errors) were ignored.` : ""}
         </p>
         <p>AQI here is an instant estimate on the India National AQI scale from hourly values. The official CPCB bulletin uses 24-hour averages, so numbers can differ. Not for medical or emergency decisions.</p>
       </footer>
 
-      <TabBar />
+      <TabBar view={view} onView={showView} saved={saved.length} />
       <Toasts items={toasts} onDismiss={dismissToast} />
       <Search open={searchOpen} onClose={() => setSearchOpen(false)} cities={cities} onPick={select} onFound={(c) => { addExtra(c); select(c); }} />
     </div>

@@ -9,28 +9,42 @@ const INDIA = [[6.2, 67.5], [36.5, 98.5]];
 // Dark mode is a CSS filter on the tile pane (see .map.dark in styles.css).
 const TILE_URL = import.meta.env.VITE_TILE_URL || "https://tile.openstreetmap.org/{z}/{x}/{y}.png";
 
-function icon(c, selected) {
-  const b = band(c.aqi);
-  const txt = c.aqi == null ? "–" : c.aqi;
-  const dark = c.aqi != null && c.aqi <= 200 ? "#0a0e1a" : "#fff";
-  return L.divIcon({
-    className: "pin-wrap",
-    iconSize: [34, 34],
-    iconAnchor: [17, 17],
-    html: `<div class="pin${selected ? " sel" : ""}${c.source === "modelled" ? " est" : ""}" style="--c:${b.color};color:${dark}">${txt}</div>`,
-  });
+// Markers are drawn on one canvas, not as hundreds of page elements, so phones can pan and zoom smoothly.
+const Block = L.CircleMarker.extend({
+  _updatePath() {
+    const r = this._renderer;
+    if (!r._drawing || this._empty()) return;
+    const ctx = r._ctx;
+    const { x, y } = this._point;
+    const { radius, color, text, est, sel } = this.options;
+    const side = radius * 2;
+    const ink = est ? "#111827" : text !== "–" && Number(text) <= 200 ? "#0d1117" : "#fff";
+    ctx.setLineDash(est ? [3, 2] : []);
+    ctx.fillStyle = est ? "#fff" : color;
+    ctx.fillRect(x - radius, y - radius, side, side);
+    ctx.lineWidth = sel ? 3 : est ? 2 : 1;
+    ctx.strokeStyle = sel ? "#fff" : est ? color : "#0d1117";
+    ctx.strokeRect(x - radius, y - radius, side, side);
+    if (sel) { ctx.lineWidth = 2; ctx.strokeStyle = "#0d1117"; ctx.strokeRect(x - radius - 2.5, y - radius - 2.5, side + 5, side + 5); }
+    ctx.setLineDash([]);
+    if (radius >= 11) {
+      ctx.fillStyle = ink;
+      ctx.font = "700 11px 'Space Grotesk Variable', system-ui, sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(text, x, y + 0.5);
+    }
+  },
+});
+
+// Small blocks over the whole country; numbered blocks once zoomed in.
+const radiusFor = (zoom, sel) => (sel ? 15 : zoom < 6 ? 6 : 13);
+
+function look(c, sel) {
+  return { color: band(c.aqi).color, text: c.aqi == null ? "–" : String(Number(c.aqi)), est: c.source === "modelled", sel };
 }
 
-function stationIcon(s) {
-  return L.divIcon({
-    className: "pin-wrap",
-    iconSize: [28, 28],
-    iconAnchor: [14, 14],
-    html: `<div class="pin station" style="--c:${band(s.aqi).color};color:${s.aqi <= 200 ? "#0a0e1a" : "#fff"}">${Number(s.aqi)}</div>`,
-  });
-}
-
-// Station names come from the upstream feed, so they are escaped before going into a popup.
+// Names come from the upstream feed, so they are escaped before going into a popup or tooltip.
 const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
 
 export default function IndiaMap({ cities, selected, onSelect, theme, wind, stations, home }) {
@@ -40,6 +54,8 @@ export default function IndiaMap({ cities, selected, onSelect, theme, wind, stat
   const tiles = useRef(null);
   const markers = useRef(new Map());
   const onSelectRef = useRef(onSelect);
+  const renderer = useRef(null);
+  const pending = useRef(null); // a camera move requested while the map screen was hidden
   onSelectRef.current = onSelect;
 
   useEffect(() => {
@@ -48,10 +64,13 @@ export default function IndiaMap({ cities, selected, onSelect, theme, wind, stat
     L.control.zoom({ position: "bottomright" }).addTo(m);
     m.attributionControl.setPrefix(false);
     map.current = m;
-    const tag = () => el.current && el.current.classList.toggle("z-low", m.getZoom() < 6);
-    m.on("zoomend", tag);
-    tag();
-    const ro = new ResizeObserver(() => m.invalidateSize());
+    renderer.current = L.canvas({ padding: 0.3, tolerance: 6 });
+    m.on("zoomend", () => m.eachLayer((l) => { if (l instanceof Block) l.setRadius(radiusFor(m.getZoom(), l.options.sel)); }));
+    const ro = new ResizeObserver(() => {
+      if (!el.current?.clientWidth) return; // hidden behind another phone tab
+      m.invalidateSize();
+      if (pending.current) { m.setView(...pending.current, { animate: false }); pending.current = null; }
+    });
     ro.observe(el.current);
     return () => { ro.disconnect(); m.remove(); map.current = null; markers.current.clear(); };
   }, []);
@@ -61,39 +80,56 @@ export default function IndiaMap({ cities, selected, onSelect, theme, wind, stat
     if (tiles.current) tiles.current.remove();
     tiles.current = L.tileLayer(TILE_URL, {
       maxZoom: 19,
+      keepBuffer: 1,
+      updateWhenZooming: false,
       attribution: import.meta.env.VITE_TILE_ATTRIBUTION || '&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors',
     }).addTo(map.current);
     tiles.current.bringToBack();
   }, [theme]);
 
+  const move = (center, zoom) => {
+    if (!el.current.clientWidth) pending.current = [center, zoom];
+    else map.current.setView(center, zoom);
+  };
+
   useEffect(() => {
     const m = map.current;
     const live = new Set();
-    for (const c of stations ? [] : cities) {
+    // Worst air is added last so it is drawn on top.
+    for (const c of stations ? [] : [...cities].sort((a, b) => a.aqi - b.aqi)) {
       if (c.lat == null || c.aqi == null) continue;
       const k = cityKey(c);
       live.add(k);
       const sel = k === selected;
+      const sig = `${c.aqi}|${sel}|${c.source}`;
       const prev = markers.current.get(k);
-      const sig = `${c.aqi}|${sel}`;
       if (prev) {
-        if (prev.sig !== sig) { prev.marker.setIcon(icon(c, sel)); prev.sig = sig; }
-        prev.marker.setZIndexOffset(sel ? 1000 : c.aqi);
+        if (prev.sig !== sig) {
+          L.setOptions(prev.marker, look(c, sel));
+          prev.marker.setRadius(radiusFor(m.getZoom(), sel));
+          prev.sig = sig;
+        }
       } else {
-        const marker = L.marker([c.lat, c.lon], { icon: icon(c, sel), zIndexOffset: sel ? 1000 : c.aqi, keyboard: true, title: `${c.city}: AQI ${c.aqi}` })
+        const marker = new Block([c.lat, c.lon], { renderer: renderer.current, radius: radiusFor(m.getZoom(), sel), ...look(c, sel) })
+          .bindTooltip(() => `${esc(c.city)}: AQI ${marker.options.text}`, { direction: "top" })
           .on("click", () => onSelectRef.current(c))
           .addTo(m);
         markers.current.set(k, { marker, sig });
       }
+      if (sel) markers.current.get(k).marker.bringToFront();
     }
     for (const [k, v] of markers.current) {
       if (!live.has(k)) { v.marker.remove(); markers.current.delete(k); }
     }
+    // Read by the browser tests, which cannot see inside a canvas.
+    el.current.dataset.cities = markers.current.size;
   }, [cities, selected, stations]);
 
   useEffect(() => {
+    el.current.dataset.stations = stations ? stations.length : 0;
     if (!stations) return;
-    const layer = L.layerGroup(stations.map((s) => L.marker([s.lat, s.lon], { icon: stationIcon(s), zIndexOffset: s.aqi, title: `${s.name}: AQI ${s.aqi}` })
+    const zoom = map.current.getZoom();
+    const layer = L.layerGroup([...stations].sort((a, b) => a.aqi - b.aqi).map((s) => new Block([s.lat, s.lon], { renderer: renderer.current, radius: radiusFor(zoom), ...look(s) })
       .bindPopup(`<strong>${esc(s.name)}</strong><br>AQI ${Number(s.aqi)}, ${band(s.aqi).label}`))).addTo(map.current);
     return () => { layer.remove(); };
   }, [stations]);
@@ -101,7 +137,7 @@ export default function IndiaMap({ cities, selected, onSelect, theme, wind, stat
   // When the station view opens, start at the person's own area if we know it.
   const showing = !!stations;
   useEffect(() => {
-    if (showing && home && !selected) map.current.flyTo([home.lat, home.lon], 11, { duration: 0.8 });
+    if (showing && home && !selected) move([home.lat, home.lon], 11);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [showing]);
 
@@ -117,7 +153,7 @@ export default function IndiaMap({ cities, selected, onSelect, theme, wind, stat
   useEffect(() => {
     if (!selected) return;
     const c = cities.find((x) => cityKey(x) === selected);
-    if (c?.lat != null) map.current.flyTo([c.lat, c.lon], Math.max(map.current.getZoom(), 7), { duration: 0.8 });
+    if (c?.lat != null) move([c.lat, c.lon], Math.max(map.current.getZoom(), 7));
     // Only recentre when the selection itself changes, not on every data refresh.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [selected]);

@@ -7,6 +7,7 @@
     "dev": "vite",
     "build": "vite build",
     "preview": "vite preview",
+    "perf": "node e2e/perf.mjs",
     "test:e2e": "node e2e/smoke.mjs",
     "test:sw": "node e2e/sw.test.mjs"
   },
