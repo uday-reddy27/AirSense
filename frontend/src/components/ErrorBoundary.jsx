@@ -1,10 +1,11 @@
 import { Component } from "react";
+import { reportError } from "../report";
 
 /** Keeps one broken component (for example the map) from blanking the whole app. */
 export default class ErrorBoundary extends Component {
   state = { error: null };
   static getDerivedStateFromError(error) { return { error }; }
-  componentDidCatch(error, info) { console.error("UI error:", error, info.componentStack); }
+  componentDidCatch(error, info) { console.error("UI error:", error, info.componentStack); reportError(error); }
   render() {
     if (!this.state.error) return this.props.children;
     if (this.props.inline) return <div className="boundary inline" role="alert">{this.props.label || "This part could not be shown."} <button className="link-btn" onClick={() => this.setState({ error: null })}>Try again</button></div>;

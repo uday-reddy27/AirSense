@@ -105,6 +105,7 @@ class Nearest(BaseModel):
 class Health(BaseModel):
     status: Literal["ok"]
     snapshot_age_s: float | None
+    reading_age_s: float | None
     live: bool
     openaq: bool
     last_error: str | None

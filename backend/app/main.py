@@ -16,6 +16,7 @@ from fastapi import FastAPI, HTTPException, Query, Request, Response
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
+from pydantic import BaseModel, Field
 
 from . import accuracy, cpcb, db, forecast, history, live, notify, openaq, places, smart_alerts
 from . import schemas as S
@@ -83,13 +84,18 @@ app.add_middleware(
 )
 
 
+def client_ip(request: Request) -> str:
+    """X-Forwarded-For is whatever the visitor sends plus what proxies append, so
+    it can't identify anyone. Cloudflare (in front of every Render service)
+    overwrites CF-Connecting-IP with the real address."""
+    return request.headers.get("cf-connecting-ip", "").strip() or (request.client.host if request.client else "?")
+
+
 @app.middleware("http")
 async def rate_limit(request: Request, call_next):
     path = request.url.path
     if RATE_LIMIT > 0 and path.startswith("/api/") and path != "/api/health":
-        fwd = request.headers.get("x-forwarded-for", "")
-        ip = fwd.split(",")[0].strip() or (request.client.host if request.client else "?")
-        ok, wait = limiter.allow(ip)
+        ok, wait = limiter.allow(client_ip(request))
         if not ok:
             return JSONResponse({"detail": "Too many requests. Please slow down."}, status_code=429, headers={"Retry-After": str(wait)})
     return await call_next(request)
@@ -160,9 +166,38 @@ def _find_city(v: View, state: str, city: str) -> dict:
     raise HTTPException(404, "City not found")
 
 
+def reading_age(snap: dict | None, now: datetime | None = None) -> float | None:
+    """Seconds since the newest CPCB reading; a fetch can succeed with old data."""
+    times = []
+    for c in (snap or {}).get("cities", []):
+        if c.get("source") == "cpcb" and c.get("updated"):
+            times.append(datetime.fromisoformat(c["updated"].replace("Z", "+00:00")))
+    if not times:
+        return None
+    newest = max(times)
+    if newest.tzinfo is None:
+        newest = newest.replace(tzinfo=IST)
+    return max(0.0, ((now or datetime.now(IST)) - newest).total_seconds())
+
+
+class ClientError(BaseModel):
+    message: str = Field(max_length=300)
+    stack: str = Field(default="", max_length=2000)
+    page: str = Field(default="", max_length=200)
+
+
+@app.post("/api/client-error", status_code=204)
+async def client_error(body: ClientError):
+    """Screen crashes would otherwise only exist in the visitor's console. %r keeps
+    visitor-supplied text on one log line."""
+    log.warning("client error on %r: %r %r", body.page, body.message, body.stack)
+    return Response(status_code=204)
+
+
 @app.get("/api/health", response_model=S.Health)
 async def health():
     return {
+        "reading_age_s": reading_age(snapshot_cache.value),
         "version": VERSION,
         "openaq_units": openaq.units_seen,
         "status": "ok",
