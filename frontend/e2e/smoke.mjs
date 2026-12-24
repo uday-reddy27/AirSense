@@ -54,8 +54,9 @@ try {
   await page.getByRole("heading", { level: 1, name: "Lucknow" }).waitFor({ timeout: 15000 });
   await page.getByText(/India is/).waitFor();
   await page.getByText(/Cleanest around/).waitFor();
-  await page.waitForSelector(".pin", { timeout: 10000 });
-  assert.equal(await page.locator(".pin").count(), CITIES.length, "one pin per city");
+  await page.locator(".map").scrollIntoViewIfNeeded();
+  await page.waitForSelector(`.map[data-cities="${CITIES.length}"]`, { timeout: 10000 }); // one marker per city
+  await page.evaluate(() => scrollTo(0, 0));
   if (SHOTS) await page.waitForTimeout(900); await page.screenshot({ path: "../docs/screenshot-desktop.png" });
 
   // search palette: first keystroke must land
@@ -80,7 +81,7 @@ try {
     const m = await browser.newPage({ viewport: { width: 390, height: 844 }, deviceScaleFactor: 2 });
     await m.route("**/tile.openstreetmap.org/**", (r) => r.abort());
     await m.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
-    await m.goto(BASE); await m.waitForSelector(".pin"); await m.waitForTimeout(900); // let entrance animations finish
+    await m.goto(BASE); await m.getByText(/India is/).waitFor(); await m.waitForTimeout(900); // let the gauge finish counting
     await m.screenshot({ path: "../docs/screenshot-mobile.png" });
   }
   // rankings filters
@@ -152,20 +153,30 @@ try {
   await phone.route("**/api/stations", (r) => r.fulfill({ json: { stations: [station] } }));
   await phone.goto(BASE);
   await phone.getByRole("heading", { name: /air like where you are/ }).waitFor();
+  assert.equal(await phone.locator(".map").count(), 0, "map is not loaded until its tab is opened");
+  const tabs = phone.getByRole("navigation", { name: "Sections" });
+  await tabs.getByRole("button", { name: "Alerts" }).click();
   await phone.getByRole("button", { name: "Send test notification" }).waitFor(); // visible without saved cities
   assert.ok(await phone.getByRole("button", { name: "Alerts and early warnings" }).isDisabled());
-  await phone.getByRole("navigation", { name: "Sections" }).getByRole("button", { name: "Cities" }).click();
+  await phone.getByText("Manage alerts").click();
+  await phone.getByText("Turn on alerts or send a test notification first.").waitFor();
+  await tabs.getByRole("button", { name: "Cities" }).click();
   await phone.locator(".rank-row", { hasText: "Delhi" }).click();
   await phone.getByRole("button", { name: /Tell me when/ }).waitFor();
   const sheet = await phone.getByRole("complementary").boundingBox();
   assert.ok(sheet.x === 0 && sheet.width === 360, "city sheet spans the phone screen");
   await phone.getByRole("button", { name: "Close details" }).click(); // fails if anything covers it
+  await tabs.getByRole("button", { name: "Map" }).click();
+  await phone.locator(`.map[data-cities="${CITIES.length}"]`).waitFor();
   await phone.getByRole("button", { name: "Show stations" }).click();
-  await phone.locator(".pin.station", { hasText: "340" }).waitFor({ state: "attached" });
+  await phone.locator('.map[data-stations="1"][data-cities="0"]').waitFor();
   await phone.getByRole("button", { name: "Show cities" }).click();
-  assert.equal(await phone.locator(".pin.station").count(), 0, "station pins removed");
-  await phone.getByText("Manage alerts").click();
-  await phone.getByText("Turn on alerts or send a test notification first.").waitFor();
+  await phone.locator(`.map[data-stations="0"][data-cities="${CITIES.length}"]`).waitFor();
+  // a city opened while the map tab is hidden must not break the map
+  await tabs.getByRole("button", { name: "Cities" }).click();
+  await phone.locator(".rank-row", { hasText: "Mumbai" }).click();
+  await phone.getByRole("button", { name: "Close details" }).click();
+  await tabs.getByRole("button", { name: "Map" }).click();
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll");
   await phone.close();
 

@@ -32,10 +32,10 @@ export default function Gauge({ aqi, size = 240, label = true }) {
     <div className="gauge" style={{ width: size, height: size }} role="img" aria-label={aqi == null ? "No AQI data" : `AQI ${aqi}, ${b.label}`}>
       <svg viewBox="0 0 200 200">
         {segments.map((s) => (
-          <path key={s.label} d={arc(s.a + 0.8, s.z - 0.8)} stroke={s.color} strokeOpacity=".22" strokeWidth="10" fill="none" strokeLinecap="round" />
+          <path key={s.label} d={arc(s.a + 0.8, s.z - 0.8)} stroke={s.color} strokeOpacity=".22" strokeWidth="10" fill="none" strokeLinecap="butt" />
         ))}
         {aqi != null && (
-          <path d={arc(START, Math.max(end, START + 0.5))} stroke={b.color} strokeWidth="10" fill="none" strokeLinecap="round" className="gauge-fill" style={{ filter: `drop-shadow(0 0 8px ${b.color}99)` }} />
+          <path d={arc(START, Math.max(end, START + 0.5))} stroke={b.color} strokeWidth="10" fill="none" strokeLinecap="butt" className="gauge-fill" />
         )}
         {aqi != null && <circle cx={polar(end)[0]} cy={polar(end)[1]} r="7" fill="#fff" stroke={b.color} strokeWidth="3" />}
       </svg>
