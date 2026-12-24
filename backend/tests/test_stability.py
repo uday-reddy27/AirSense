@@ -42,3 +42,13 @@ def test_station_list_has_only_located_measured_stations(monkeypatch):
     client = TestClient(main.app)
     assert [s["name"] for s in client.get("/api/stations").json()["stations"]] == ["a"]
     assert client.get("/api/stations", headers={"If-None-Match": 'W/"1"'}).status_code == 304
+
+
+def test_cities_without_a_reading_are_not_counted_as_measured():
+    from app.cpcb import build_snapshot
+
+    row = {"state": "Delhi", "station": "s", "latitude": "28.6", "longitude": "77.2", "last_update": "24-12-2026 11:00:00"}
+    with_reading = [{**row, "city": "Delhi", "pollutant_id": p, "avg_value": "80"} for p in ("PM2.5", "PM10", "NO2")]
+    national = build_snapshot(with_reading + [{**row, "city": "Agra", "pollutant_id": "PM2.5", "avg_value": "80"}])["national"]
+    assert national["cities"] == 2
+    assert national["measured_cities"] == 1 and national["modelled_cities"] == 0

@@ -33,10 +33,12 @@ function useTheme() {
   return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];
 }
 
+const THIN_COVERAGE = 50; // measured cities needed before rating the whole country
+
 function coverage(data) {
   const n = data.national;
   if (data.source === "cpcb") {
-    const modelled = n.cities - n.measured_cities;
+    const modelled = n.modelled_cities;
     return `${n.measured_cities} cities measured by ${n.stations} stations` + (modelled ? ` plus ${modelled} modelled` : "");
   }
   return data.source === "sample" ? `${n.cities} sample cities` : `${n.cities} modelled cities`;
@@ -146,6 +148,8 @@ export default function App() {
 
   const close = useCallback(() => { history.pushState("", document.title, location.pathname + location.search); setSelKey(null); }, []);
 
+  // CPCB sometimes publishes only a handful of cities; an average of those says nothing about India.
+  const thin = data?.source === "cpcb" && data.national.measured_cities < THIN_COVERAGE;
   const accent = band(selected ? selected.aqi : data?.national.aqi).color;
   useEffect(() => { document.documentElement.style.setProperty("--accent", accent); }, [accent]);
 
@@ -211,26 +215,6 @@ export default function App() {
         <div className="banner err" role="alert" key={a}><AlertTriangle size={16} aria-hidden /><span>{a}</span><button className="link-btn" onClick={() => setAlerts((x) => x.filter((y) => y !== a))}>Dismiss</button></div>
       ))}
 
-      <section className="saved" aria-label="Saved cities and alerts">
-          {saved.length > 0 && <Star size={14} aria-hidden />}
-          {saved.map((c) => (
-            <button key={c.id} className={`saved-chip${selKey === c.id ? " on" : ""}`} onClick={() => select(c)}>
-              <i style={{ background: band(c.aqi).color }} />{c.city}<b>{c.aqi ?? "–"}</b>
-            </button>
-          ))}
-          <span className="saved-alert">
-            <label>Alert at AQI
-              <select value={prefs.threshold} onChange={(e) => prefs.setThreshold(Number(e.target.value))}>
-                {[100, 150, 200, 300, 400].map((n) => <option key={n} value={n}>{n}+</option>)}
-              </select>
-            </label>
-            <PushToggle cities={prefs.favs} threshold={prefs.threshold} />
-            {perm === "default" && saved.length > 0 && <button className="link-btn" onClick={askPermission}><Bell size={14} aria-hidden /> Enable notifications</button>}
-            {perm === "denied" && <span className="muted"><BellOff size={14} aria-hidden /> Notifications blocked</span>}
-          </span>
-      </section>
-      <Alerts saved={saved} onRemove={prefs.toggle} />
-
       <main id="main">
         <section className="hero" id="home">
           {data ? <Home cities={allCities} fallbackId={prefs.favs[0]} onOpen={select} /> : <div className="card skeleton" style={{ minHeight: 420 }} />}
@@ -238,10 +222,10 @@ export default function App() {
           <div className="card india">
             <div className="india-head">
               <div>
-                <h2>{data ? <>India is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span></> : (error ? "Waiting for live data…" : "Checking the air…")}</h2>
-                <p className="muted">{data ? `Average across ${coverage(data)}. Updated ${timeAgo(measuredTimes.length ? measuredTimes.sort().pop() : data.fetched_at)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
+                <h2>{thin ? "Too few stations to rate India" : data ? <>India is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span></> : (error ? "Waiting for live data…" : "Checking the air…")}</h2>
+                <p className="muted">{thin ? `Only ${data.national.measured_cities} cities are reporting right now, so there is no national figure. The cards below show what has arrived.` : data ? `Average across ${coverage(data)}. Updated ${timeAgo(measuredTimes.length ? measuredTimes.sort().pop() : data.fetched_at)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
               </div>
-              {loading && !error ? <div className="skeleton round" style={{ width: 132, height: 132 }} /> : <Gauge aqi={data?.national.aqi} size={132} />}
+              {loading && !error ? <div className="skeleton round" style={{ width: 132, height: 132 }} /> : !thin && <Gauge aqi={data?.national.aqi} size={132} />}
             </div>
             <div className="stats">
               <Stat label="Most polluted" value={worst ? worst.city : "–"} sub={worst ? `AQI ${worst.aqi}` : ""} color={worst && band(worst.aqi).color} />
@@ -257,6 +241,26 @@ export default function App() {
             </div>
           </div>
         </section>
+
+        <section className="saved" aria-label="Saved cities and alerts">
+            {saved.length > 0 && <Star size={14} aria-hidden />}
+            {saved.map((c) => (
+              <button key={c.id} className={`saved-chip${selKey === c.id ? " on" : ""}`} onClick={() => select(c)}>
+                <i style={{ background: band(c.aqi).color }} />{c.city}<b>{c.aqi ?? "–"}</b>
+              </button>
+            ))}
+            <span className="saved-alert">
+              <label>Alert at AQI
+                <select value={prefs.threshold} onChange={(e) => prefs.setThreshold(Number(e.target.value))}>
+                  {[100, 150, 200, 300, 400].map((n) => <option key={n} value={n}>{n}+</option>)}
+                </select>
+              </label>
+              <PushToggle cities={prefs.favs} threshold={prefs.threshold} />
+              {perm === "default" && saved.length > 0 && <button className="link-btn" onClick={askPermission}><Bell size={14} aria-hidden /> Enable notifications</button>}
+              {perm === "denied" && <span className="muted"><BellOff size={14} aria-hidden /> Notifications blocked</span>}
+            </span>
+        </section>
+        <Alerts saved={saved} onRemove={prefs.toggle} />
 
         <section className="workspace" id="map">
           <div className="map-card card">

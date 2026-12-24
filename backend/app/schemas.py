@@ -49,6 +49,7 @@ class National(Category):
     basis: Literal["measured", "modelled"] = Field(description="What the national average is computed from")
     cities: int
     measured_cities: int
+    modelled_cities: int
     stations: int
 
 

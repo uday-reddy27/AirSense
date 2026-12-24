@@ -6,10 +6,14 @@ export function km(a, b) {
   return 12742 * Math.asin(Math.sqrt(h));
 }
 
+export const MAX_STATION_KM = 50;
+
 export function nearestStation(stations, here) {
-  const usable = (stations || []).filter((s) => s.aqi != null && s.lat != null);
+  // Estimates are not stations, and a station far away says little about here.
+  const usable = (stations || []).filter((s) => s.aqi != null && s.lat != null && s.source !== "modelled");
   if (!here || !usable.length) return null;
-  return usable.map((s) => ({ ...s, distance: km(here, s) })).sort((a, b) => a.distance - b.distance)[0];
+  const nearest = usable.map((s) => ({ ...s, distance: km(here, s) })).sort((a, b) => a.distance - b.distance)[0];
+  return nearest && nearest.distance <= MAX_STATION_KM ? nearest : null;
 }
 
 /** Change against the stored reading closest to 24 hours ago (within 2 hours). */

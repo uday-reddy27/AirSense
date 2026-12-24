@@ -19,7 +19,7 @@ const CITIES = [
   label: "Moderate", color: "#f5c518",
 }));
 const snapshot = { source: SHOTS ? "sample" : "cpcb", notice: null, ignored_readings: 0, fetched_at: new Date().toISOString(),
-  national: { aqi: 172, cities: CITIES.length, measured_cities: CITIES.length, stations: 24, label: "Moderate", color: "#f5c518", advice: "People with asthma or heart disease should reduce long outdoor exertion." }, cities: CITIES };
+  national: { aqi: 172, cities: CITIES.length, measured_cities: 120, modelled_cities: 0, stations: 240, label: "Moderate", color: "#f5c518", advice: "People with asthma or heart disease should reduce long outdoor exertion." }, cities: CITIES };
 const hourly = (n, f) => Array.from({ length: n }, (_, i) => ({ t: new Date(Date.now() + (i - n / 2) * 3600e3).toISOString(), aqi: Math.round(f(i)) }));
 
 const server = spawn("npx", ["vite", "preview", "--port", String(PORT), "--strictPort", "--host", "127.0.0.1"], { stdio: "ignore" });
