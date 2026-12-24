@@ -1,5 +1,5 @@
 // AirSense service worker: app shell offline, network-first for data.
-const CACHE = "airsense-v6";
+const CACHE = "airsense-v7";
 const SHELL = ["/", "/favicon.svg", "/manifest.webmanifest", "/icon-192.png"];
 
 // Clone synchronously: once the page starts reading the body, clone() would throw.

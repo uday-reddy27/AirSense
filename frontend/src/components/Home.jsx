@@ -4,7 +4,7 @@ import SafeAlert from "./SafeAlert";
 import LanguagePicker from "./LanguagePicker";
 import { bandAdvice, bandName, personalAdvice, useLang } from "../i18n";
 import { api, band, ink, timeAgo } from "../lib";
-import { nearestStation, nextHours, sinceYesterday } from "../home";
+import { nearestStation, nextHours, sinceYesterday, MAX_STATION_KM } from "../home";
 
 const stored = () => { try { return JSON.parse(localStorage.getItem("airsense-home")); } catch { return null; } };
 const profile = () => { try { return localStorage.getItem("airsense-profile") || "general"; } catch { return "general"; } };
@@ -77,7 +77,8 @@ export default function Home({ cities, fallbackId, onOpen }) {
   const b = band(city.aqi);
   const here = place?.id === city.id ? place : null;
   const station = nearestStation(data.detail?.stations, here);
-  const change = sinceYesterday(data.history?.series, city.aqi);
+  const estimate = city.source === "modelled";
+  const change = estimate ? null : sinceYesterday(data.history?.series, city.aqi);
   const hours = nextHours(data.forecast?.series);
   const Trend = !change ? Minus : change > 0 ? ArrowUp : ArrowDown;
 
@@ -86,7 +87,7 @@ export default function Home({ cities, fallbackId, onOpen }) {
       <div className="home-head">
         <div>
           <h1>{city.city}</h1>
-          <p className="muted">{here ? "Your location" : "Saved city"}, updated {timeAgo(city.updated)}</p>
+          <p className="muted">{here ? "Your location" : "Saved city"}{estimate ? ", modelled estimate" : ""}, updated {timeAgo(city.updated)}</p>
         </div>
         <button className="btn ghost" onClick={locate} disabled={busy}><LocateFixed size={16} aria-hidden /> {busy ? "Finding…" : "Locate me"}</button>
       </div>
@@ -101,8 +102,13 @@ export default function Home({ cities, fallbackId, onOpen }) {
       <LanguagePicker lang={lang} onChange={setLang} />
 
       <dl className="facts">
-        <div><dt>Nearest station</dt><dd>{station ? <>{station.name.split(",")[0]} <b>{station.aqi}</b><small>{station.distance.toFixed(1)} km away</small></> : <>City average<small>{city.station_count} station{city.station_count === 1 ? "" : "s"}</small></>}</dd></div>
-        <div><dt>Since yesterday</dt><dd>{change == null ? <>Not known yet<small>needs a day of history</small></> : <><Trend size={15} aria-hidden /> {change === 0 ? "No change" : `${Math.abs(change)} ${change > 0 ? "worse" : "better"}`}</>}</dd></div>
+        <div><dt>Nearest station</dt><dd>
+          {station ? <>{station.name.split(",")[0]} <b>{station.aqi}</b><small>{station.distance.toFixed(1)} km away</small></>
+            : estimate ? <>No station reading<small>the figure above is a model estimate</small></>
+            : here && data.detail ? <>None within {MAX_STATION_KM} km<small>showing the city average</small></>
+            : <>City average<small>{city.station_count} station{city.station_count === 1 ? "" : "s"}</small></>}
+        </dd></div>
+        <div><dt>Since yesterday</dt><dd>{estimate ? <>Not compared<small>estimates only</small></> : change == null ? <>Not known yet<small>needs a day of history</small></> : <><Trend size={15} aria-hidden /> {change === 0 ? "No change" : `${Math.abs(change)} ${change > 0 ? "worse" : "better"}`}</>}</dd></div>
       </dl>
 
       {hours.length > 3 ? <HourStrip hours={hours} /> : <p className="muted">{data.noForecast ? "The forecast is unavailable right now." : "Loading the forecast…"}</p>}
