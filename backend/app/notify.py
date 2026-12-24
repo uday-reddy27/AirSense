@@ -7,10 +7,12 @@ import json
 import logging
 import os
 import time
+from datetime import datetime, timezone
 from urllib.parse import urlsplit
 
 
 from . import db
+from .cpcb import IST
 
 log = logging.getLogger("airsense")
 MAX_SUBS = 2000
@@ -41,6 +43,47 @@ async def subscribe(sub: dict, cities: list[str], threshold: int) -> bool:
         return True
 
     return await db.run(write)
+
+
+def in_quiet(start: int, end: int, hour: int) -> bool:
+    """Whether an IST hour falls in [start, end); the window may cross midnight."""
+    return start <= hour < end if start < end else hour >= start or hour < end
+
+
+async def quiet_now(now: datetime | None = None) -> set[str]:
+    """Endpoints that asked not to be disturbed at this hour."""
+    hour = (now or datetime.now(timezone.utc)).astimezone(IST).hour
+    rows = await db.run(lambda cur: cur.all("SELECT endpoint, start_hour, end_hour FROM quiet"))
+    return {endpoint for endpoint, start, end in rows if in_quiet(start, end, hour)}
+
+
+async def set_quiet(endpoint: str, start: int | None, end: int | None) -> None:
+    def write(cur: db.Cursor) -> None:
+        cur.run("DELETE FROM quiet WHERE endpoint=?", (endpoint,))
+        if start is not None and end is not None and start != end:
+            cur.run("INSERT INTO quiet (endpoint, start_hour, end_hour) VALUES (?,?,?)", (endpoint, start, end))
+
+    await db.run(write)
+
+
+async def status(endpoint: str) -> dict:
+    """What this device is signed up for."""
+    def read(cur: db.Cursor) -> dict:
+        subs = cur.all("SELECT cities, threshold FROM push_subs WHERE endpoint=?", (endpoint,))
+        safe = cur.all("SELECT city_id, max_aqi FROM safe_watch WHERE endpoint=? ORDER BY city_id", (endpoint,))
+        quiet = cur.all("SELECT start_hour, end_hour FROM quiet WHERE endpoint=?", (endpoint,))
+        return {
+            "cities": json.loads(subs[0][0]) if subs else [],
+            "threshold": subs[0][1] if subs else None,
+            "safe": [{"city": c, "max_aqi": m} for c, m in safe],
+            "quiet": {"start": quiet[0][0], "end": quiet[0][1]} if quiet else None,
+        }
+
+    return await db.run(read)
+
+
+async def cancel_safe(endpoint: str, city_id: str) -> None:
+    await db.run(lambda cur: cur.run("DELETE FROM safe_watch WHERE endpoint=? AND city_id=?", (endpoint, city_id)))
 
 
 async def unsubscribe(endpoint: str) -> None:
@@ -93,8 +136,11 @@ async def send_alerts(snapshot_cities: list[dict]) -> int:
         return 0
     aqi = {c["id"]: c["aqi"] for c in snapshot_cities if c["aqi"] is not None}
     rows = await db.run(lambda cur: cur.all("SELECT endpoint, sub, cities, threshold, above FROM push_subs"))
+    quiet = await quiet_now()
     sent = 0
     for endpoint, sub, cities, threshold, above in rows:
+        if endpoint in quiet:
+            continue  # state untouched, so it is sent afterwards if still above
         crossed, now = newly_above(json.loads(cities), threshold, set(json.loads(above or "[]")), aqi)
         if crossed:
             body = ", ".join(f"{c.split('/', 1)[1]} {aqi[c]}" for c in crossed)

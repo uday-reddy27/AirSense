@@ -219,6 +219,17 @@ async def get_snapshot(request: Request):
     return Response(v.body, media_type="application/json", headers={"ETag": v.etag})
 
 
+@app.get("/api/stations")
+async def get_stations(request: Request):
+    """Every measured station with a location, for the station map."""
+    v = await view()
+    if request.headers.get("if-none-match") == v.etag:
+        return Response(status_code=304, headers={"ETag": v.etag})
+    keys = ("state", "city", "name", "lat", "lon", "aqi", "updated")
+    rows = [{k: s[k] for k in keys} for s in v.snap["stations"] if s["source"] != "modelled" and s["lat"] is not None and s["aqi"] is not None]
+    return JSONResponse({"stations": rows}, headers={"ETag": v.etag})
+
+
 @app.get("/api/city", response_model=S.CityDetail, responses={404: {"model": S.ErrorBody}})
 async def get_city(state: str = Query(max_length=80), city: str = Query(max_length=80)):
     v = await view()

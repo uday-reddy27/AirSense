@@ -3,20 +3,32 @@ import { Pause, Play, Wind } from "lucide-react";
 import IndiaMap from "./IndiaMap";
 import { api, band } from "../lib";
 
+const readHome = () => { try { const h = JSON.parse(localStorage.getItem("airsense-home")); return h?.lat ? h : null; } catch { return null; } };
+
 /** The map plus a 24-hour replay of stored readings and an optional wind layer. */
 export default function LiveMap({ cities, ...props }) {
   const [frames, setFrames] = useState(null);
   const [index, setIndex] = useState(0);
   const [playing, setPlaying] = useState(false);
   const [wind, setWind] = useState(null);
+  const [stations, setStations] = useState(null);
   const [note, setNote] = useState("");
 
   const toggleReplay = async () => {
     if (frames) { setFrames(null); setPlaying(false); return; }
+    setStations(null);
     try {
       const { frames: found } = await api.replay();
       if (found.length < 2) { setNote("Replay needs at least two hours of stored data. Try again later."); return; }
       setFrames(found); setIndex(0); setPlaying(true); setNote("");
+    } catch (e) { setNote(e.message); }
+  };
+  const toggleStations = async () => {
+    if (stations) { setStations(null); return; }
+    try {
+      const found = (await api.stations()).stations;
+      if (!found.length) { setNote("No station readings right now."); return; }
+      setFrames(null); setPlaying(false); setStations(found); setNote("");
     } catch (e) { setNote(e.message); }
   };
   const toggleWind = async () => {
@@ -35,8 +47,9 @@ export default function LiveMap({ cities, ...props }) {
 
   return (
     <>
-      <IndiaMap cities={shown} wind={wind} {...props} />
+      <IndiaMap cities={shown} wind={wind} stations={stations} home={readHome()} {...props} />
       <div className="map-tools">
+        <button className="tool" onClick={toggleStations} aria-pressed={!!stations}>{stations ? "Show cities" : "Show stations"}</button>
         <button className="tool" onClick={toggleReplay} aria-pressed={!!frames}>{frames ? "Back to live" : "Replay 24 h"}</button>
         <button className="tool" onClick={toggleWind} aria-pressed={!!wind}><Wind size={14} aria-hidden /> Wind</button>
         {frames && (

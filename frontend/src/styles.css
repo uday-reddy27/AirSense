@@ -404,3 +404,19 @@ html { scroll-behavior: smooth; scrollbar-color: var(--line) transparent; }
   /* the open city sheet must sit above the header and tab bar */
   .app > #main:has(.panel) { z-index: 1100; }
 }
+
+/* ---- station pins, alert manager, language picker ---- */
+.pin.station, .map.z-low .pin.station { width: 28px; height: 28px; font-size: 11px; }
+.manage { padding: 14px 18px; margin-bottom: 14px; }
+.manage summary { cursor: pointer; font-weight: 600; min-height: 24px; }
+.manage h3 { margin: 18px 0 6px; font-size: 14px; }
+.manage ul { list-style: none; margin: 0; padding: 0; max-width: 460px; }
+.manage li { display: flex; justify-content: space-between; align-items: center; gap: 12px; min-height: 44px; border-bottom: 1px solid var(--line); }
+.quiet { display: flex; flex-wrap: wrap; gap: 14px; align-items: center; }
+.quiet label { display: inline-flex; gap: 8px; align-items: center; min-height: 44px; }
+.quiet select { background: var(--surface); color: var(--text); border: 1px solid var(--line); border-radius: 8px; padding: 6px 8px; font: inherit; }
+@media (max-width: 640px) {
+  .saved-alert { margin-left: 0; row-gap: 0; justify-content: flex-start; }
+  .saved-alert .link-btn, .saved-alert .muted { margin: 0; }
+  .saved-alert .muted { width: 100%; }
+}

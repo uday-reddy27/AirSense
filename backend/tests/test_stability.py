@@ -29,3 +29,16 @@ def test_reading_age_uses_newest_cpcb_city():
     assert main.reading_age({"cities": [city(5), city(2), city(0, "openaq")]}, now) == 7200
     assert main.reading_age({"cities": [city(1, "modelled")]}, now) is None
     assert main.reading_age(None, now) is None
+
+
+def test_station_list_has_only_located_measured_stations(monkeypatch):
+    base = {"state": "Delhi", "city": "Delhi", "lat": 28.6, "lon": 77.2, "aqi": 120, "updated": None, "readings": {}}
+    stations = [{**base, "name": "a", "source": "cpcb"}, {**base, "name": "b", "source": "modelled"}, {**base, "name": "c", "source": "cpcb", "lat": None}]
+
+    async def fake():
+        return type("V", (), {"etag": 'W/"1"', "snap": {"stations": stations}})()
+
+    monkeypatch.setattr(main, "view", fake)
+    client = TestClient(main.app)
+    assert [s["name"] for s in client.get("/api/stations").json()["stations"]] == ["a"]
+    assert client.get("/api/stations", headers={"If-None-Match": 'W/"1"'}).status_code == 304

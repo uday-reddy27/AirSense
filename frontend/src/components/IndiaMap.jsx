@@ -21,7 +21,19 @@ function icon(c, selected) {
   });
 }
 
-export default function IndiaMap({ cities, selected, onSelect, theme, wind }) {
+function stationIcon(s) {
+  return L.divIcon({
+    className: "pin-wrap",
+    iconSize: [28, 28],
+    iconAnchor: [14, 14],
+    html: `<div class="pin station" style="--c:${band(s.aqi).color};color:${s.aqi <= 200 ? "#0a0e1a" : "#fff"}">${Number(s.aqi)}</div>`,
+  });
+}
+
+// Station names come from the upstream feed, so they are escaped before going into a popup.
+const esc = (t) => String(t).replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
+export default function IndiaMap({ cities, selected, onSelect, theme, wind, stations, home }) {
   const arrows = useRef(null);
   const el = useRef(null);
   const map = useRef(null);
@@ -57,7 +69,7 @@ export default function IndiaMap({ cities, selected, onSelect, theme, wind }) {
   useEffect(() => {
     const m = map.current;
     const live = new Set();
-    for (const c of cities) {
+    for (const c of stations ? [] : cities) {
       if (c.lat == null || c.aqi == null) continue;
       const k = cityKey(c);
       live.add(k);
@@ -77,7 +89,21 @@ export default function IndiaMap({ cities, selected, onSelect, theme, wind }) {
     for (const [k, v] of markers.current) {
       if (!live.has(k)) { v.marker.remove(); markers.current.delete(k); }
     }
-  }, [cities, selected]);
+  }, [cities, selected, stations]);
+
+  useEffect(() => {
+    if (!stations) return;
+    const layer = L.layerGroup(stations.map((s) => L.marker([s.lat, s.lon], { icon: stationIcon(s), zIndexOffset: s.aqi, title: `${s.name}: AQI ${s.aqi}` })
+      .bindPopup(`<strong>${esc(s.name)}</strong><br>AQI ${Number(s.aqi)}, ${band(s.aqi).label}`))).addTo(map.current);
+    return () => { layer.remove(); };
+  }, [stations]);
+
+  // When the station view opens, start at the person's own area if we know it.
+  const showing = !!stations;
+  useEffect(() => {
+    if (showing && home && !selected) map.current.flyTo([home.lat, home.lon], 11, { duration: 0.8 });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [showing]);
 
   useEffect(() => {
     arrows.current?.remove();

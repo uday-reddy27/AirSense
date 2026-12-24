@@ -80,3 +80,23 @@ def test_test_push_reports_status_and_is_throttled(monkeypatch):
 
     asyncio.run(go())
     assert len(calls) == 1
+
+
+def test_quiet_hours_hold_alerts_and_status_lists_them(storage, monkeypatch):  # noqa: F811
+    sent = []
+    setup(monkeypatch, sent)
+    assert notify.in_quiet(22, 7, 23) and notify.in_quiet(22, 7, 6)
+    assert not notify.in_quiet(22, 7, 7) and not notify.in_quiet(9, 17, 8)
+
+    async def go():
+        await sa.watch_safe(SUB, "Delhi/Delhi", 100, NOW)
+        await notify.set_quiet(SUB["endpoint"], 11, 12)  # NOW is 11:30 IST
+        assert await sa.send_safe({"Delhi/Delhi": city(80)}, NOW) == 0
+        status = await notify.status(SUB["endpoint"])
+        assert status["safe"] == [{"city": "Delhi/Delhi", "max_aqi": 100}]
+        assert status["quiet"] == {"start": 11, "end": 12}
+        assert await sa.send_safe({"Delhi/Delhi": city(80)}, NOW + timedelta(hours=1)) == 1
+        await notify.set_quiet(SUB["endpoint"], None, None)
+        assert (await notify.status(SUB["endpoint"]))["quiet"] is None
+
+    asyncio.run(go())

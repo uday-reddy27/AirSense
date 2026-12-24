@@ -132,6 +132,12 @@ Live updates (SSE), map replay, wind layer, insights (confidence, health advice,
 
 Both alerts are only checked when live CPCB data is configured.
 
+## Station map, alert settings and languages
+
+- **Station map**: "Show stations" on the map plots every measured station (`GET /api/stations`).
+- **Manage alerts**: remove saved cities, cancel one-time alerts and set quiet hours in India time. Alerts held during quiet hours are sent afterwards if the city is still above the limit.
+- **Telugu and Hindi**: health advice and AQI band names, also used on the share card. The rest of the site is English.
+
 ## Forecast accuracy
 
 For a few major cities (`ACCURACY_CITIES`), forecasts are saved hourly and later compared with the station reading. `GET /api/accuracy` reports the mean absolute error of the raw model, the station-adjusted forecast and a "same as now" baseline. Set `DATABASE_URL` so the record survives redeploys.

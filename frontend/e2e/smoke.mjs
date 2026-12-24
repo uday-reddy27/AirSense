@@ -148,6 +148,8 @@ try {
   await phone.route("**/api/**", (r) => r.fulfill({ status: 404, json: { detail: "not mocked" } }));
   await phone.route("**/api/snapshot", (r) => r.fulfill({ json: snapshot }));
   await phone.route("**/api/features", (r) => r.fulfill({ json: { push: true, vapid_public_key: "BA", persistent_history: true } }));
+  const station = { state: "Delhi", city: "Delhi", name: "Anand Vihar, Delhi - DPCC", lat: 28.65, lon: 77.31, aqi: 340, updated: null };
+  await phone.route("**/api/stations", (r) => r.fulfill({ json: { stations: [station] } }));
   await phone.goto(BASE);
   await phone.getByRole("heading", { name: /air like where you are/ }).waitFor();
   await phone.getByRole("button", { name: "Send test notification" }).waitFor(); // visible without saved cities
@@ -158,6 +160,12 @@ try {
   const sheet = await phone.getByRole("complementary").boundingBox();
   assert.ok(sheet.x === 0 && sheet.width === 360, "city sheet spans the phone screen");
   await phone.getByRole("button", { name: "Close details" }).click(); // fails if anything covers it
+  await phone.getByRole("button", { name: "Show stations" }).click();
+  await phone.locator(".pin.station", { hasText: "340" }).waitFor({ state: "attached" });
+  await phone.getByRole("button", { name: "Show cities" }).click();
+  assert.equal(await phone.locator(".pin.station").count(), 0, "station pins removed");
+  await phone.getByText("Manage alerts").click();
+  await phone.getByText("Turn on alerts or send a test notification first.").waitFor();
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll");
   await phone.close();
 
