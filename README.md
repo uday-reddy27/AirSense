@@ -20,6 +20,7 @@ Live air quality across India. Real-time readings from CPCB monitoring stations,
 - **Map + rankings + search**: every city on a map, most-polluted / cleanest lists, `⌘K` / `Ctrl+K` / `/` to jump to any city, shareable links (`#/Delhi/Delhi`).
 - **City detail**: pollutant breakdown, per-station readings, and a 48 h history + 48 h forecast chart (Open-Meteo CAMS model, no key needed).
 - **Fuller coverage**: cities missing from the CPCB feed are filled from [OpenAQ](https://openaq.org) station data (optional free key), and only then from clearly-marked modelled estimates (dashed squares).
+- **Live layer**: connection status with manual refresh, saved-city tiles with trend lines, and the biggest rises and falls over 1, 6 and 24 hours from stored hourly readings.
 - **History**: hourly snapshots are stored in SQLite, giving a past-week trend and "this 24 h vs the same time last week" for each city.
 - **Rankings filters, Near me, compare**: filter by category, state or name; jump to the closest city from your location; compare up to three cities side by side.
 - **Saved cities, alerts, sharing**: star cities, get a browser notification when one rises past your AQI threshold (while the app is open), and share a generated image card or link.

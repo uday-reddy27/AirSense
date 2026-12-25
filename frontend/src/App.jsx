@@ -1,5 +1,5 @@
 import { Suspense, lazy, useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { Moon, Sun, Search as SearchIcon, Radio, AlertTriangle, Bell, BellOff, Star, LocateFixed } from "lucide-react";
+import { Moon, Sun, Search as SearchIcon, AlertTriangle, Bell, BellOff, Star, LocateFixed } from "lucide-react";
 import Logo from "./components/Logo";
 import Gauge from "./components/Gauge";
 import Rankings from "./components/Rankings";
@@ -15,7 +15,11 @@ import PushToggle from "./components/PushToggle";
 import Alerts from "./components/Alerts";
 import Toasts from "./components/Toasts";
 import ErrorBoundary from "./components/ErrorBoundary";
-import { SCALE, api, band, cityKey, crossings, ink, notify, timeAgo, usePrefs, useSnapshot } from "./lib";
+import StatusBar from "./components/StatusBar";
+import Watchlist from "./components/Watchlist";
+import Movers from "./components/Movers";
+import { changedCount } from "./live";
+import { SCALE, api, band, cityKey, crossings, ink, notify, timeAgo, usePrefs, useFrames, useSnapshot } from "./lib";
 
 const LiveMap = lazy(() => import("./components/LiveMap"));
 
@@ -70,7 +74,10 @@ function Stat({ label, value, sub, color }) {
 }
 
 export default function App() {
-  const { data, error, loading, lastCheck } = useSnapshot(60000);
+  const { data, error, loading, connection, checking, refresh } = useSnapshot(60000);
+  const frames = useFrames(data?.fetched_at);
+  const [changed, setChanged] = useState(0);
+  const lastAqi = useRef(new Map());
   const [theme, toggleTheme] = useTheme();
   const [selKey, setSelKey] = useState(readHash);
   const [searchOpen, setSearchOpen] = useState(false);
@@ -120,6 +127,12 @@ export default function App() {
     if (!cities.length) return;
     [selKey, ...prefs.favs].forEach((id) => { if (id && !allCities.some((c) => c.id === id)) restore(id); });
   }, [cities.length, selKey, prefs.favs, allCities, restore]);
+
+  useEffect(() => {
+    if (!cities.length) return;
+    setChanged(changedCount(lastAqi.current, cities));
+    lastAqi.current = new Map(cities.map((c) => [c.id, c.aqi]));
+  }, [data]);
 
   // Alert when a saved city rises past the threshold (only while the app is open).
   useEffect(() => {
@@ -175,6 +188,8 @@ export default function App() {
 
   const scored = cities.filter((c) => c.aqi != null);
   const measuredTimes = (data?.source === "cpcb" ? scored.filter((c) => c.source === "cpcb") : scored).map((c) => c.updated).filter(Boolean);
+  const measuredAt = measuredTimes.length ? [...measuredTimes].sort().pop() : data?.fetched_at;
+  const dataTime = data ? Date.parse(data.fetched_at) : Date.now();
   // Headline figures describe measured cities; modelled estimates only fill in when too few are measured.
   const measured = scored.filter((c) => c.source !== "modelled");
   const pool = measured.length >= 3 ? measured : scored;
@@ -200,11 +215,6 @@ export default function App() {
         </button>
         <div className="top-right">
           <button className="icon-btn" onClick={nearMe} disabled={locating} aria-label="Show the city nearest to me" title="Near me"><LocateFixed size={18} className={locating ? "spin" : ""} /></button>
-          {data && (
-            <span className="live" title={`Checked ${timeAgo(new Date(lastCheck).toISOString())}`}>
-              <Radio size={14} aria-hidden /> {data.source === "cpcb" ? "Live" : data.source === "sample" ? "Sample" : "Modelled"}
-            </span>
-          )}
           <button className="icon-btn" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
             {theme === "dark" ? <Sun size={18} /> : <Moon size={18} />}
           </button>
@@ -234,6 +244,8 @@ export default function App() {
         <div className="banner err" role="alert" key={a}><AlertTriangle size={16} aria-hidden /><span>{a}</span><button className="link-btn" onClick={() => setAlerts((x) => x.filter((y) => y !== a))}>Dismiss</button></div>
       ))}
 
+      <StatusBar state={connection} readingAt={measuredAt} changed={changed} checking={checking} onRefresh={refresh} />
+
       <main id="main">
         <section className="hero" {...screen("home")}>
           {data ? <Home cities={allCities} fallbackId={prefs.favs[0]} onOpen={select} /> : <div className="card skeleton" style={{ minHeight: 420 }} />}
@@ -242,7 +254,7 @@ export default function App() {
             <div className="india-head">
               <div>
                 <h2>{thin ? "Too few stations to rate India" : data ? <>India is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span></> : (error ? "Waiting for live data…" : "Checking the air…")}</h2>
-                <p className="muted">{thin ? `Only ${data.national.measured_cities} cities are reporting right now, so there is no national figure. The cards below show what has arrived.` : data ? `Average across ${coverage(data)}. Updated ${timeAgo(measuredTimes.length ? measuredTimes.sort().pop() : data.fetched_at)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
+                <p className="muted">{thin ? `Only ${data.national.measured_cities} cities are reporting right now, so there is no national figure. The cards below show what has arrived.` : data ? `Average across ${coverage(data)}. Updated ${timeAgo(measuredAt)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
               </div>
               {loading && !error ? <div className="skeleton round" style={{ width: 132, height: 132 }} /> : !thin && <Gauge aqi={data?.national.aqi} size={132} />}
             </div>
@@ -261,15 +273,13 @@ export default function App() {
           </div>
         </section>
 
-        <section className="card alerts-block" aria-label="Saved cities and alerts" {...screen("alerts")}>
+        <div className="stack live-stack" {...screen("home")}>
+          <Watchlist saved={saved} frames={frames} now={dataTime} selected={selKey} onOpen={select} />
+          {data && <Movers cities={cities} frames={frames} now={dataTime} onOpen={select} />}
+        </div>
+
+        <section className="card alerts-block" aria-label="Alerts" {...screen("alerts")}>
           <h2>Alerts</h2>
-          <div className="saved">
-            {saved.length > 0 ? saved.map((c) => (
-              <button key={c.id} className={`saved-chip${selKey === c.id ? " on" : ""}`} onClick={() => select(c)}>
-                <i style={{ background: band(c.aqi).color }} />{c.city}<b>{c.aqi ?? "–"}</b>
-              </button>
-            )) : <p className="muted"><Star size={14} aria-hidden /> Saved cities appear here. Open a city and tap the star.</p>}
-          </div>
           <div className="saved-alert">
             <label>Alert at AQI
               <select value={prefs.threshold} onChange={(e) => prefs.setThreshold(Number(e.target.value))}>

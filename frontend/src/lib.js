@@ -35,6 +35,10 @@ export const cityKey = (c) => `${c.state}/${c.city}`;
 /** Poll the snapshot with ETag revalidation; pauses while the tab is hidden. */
 export function useSnapshot(intervalMs = 60000) {
   const [state, setState] = useState({ data: null, error: null, loading: true, lastCheck: null });
+  const [connected, setConnected] = useState(true);
+  const [online, setOnline] = useState(() => navigator.onLine !== false);
+  const [checking, setChecking] = useState(false);
+  const now = useRef(() => {});
   const etag = useRef(null);
   const gotData = useRef(false);
 
@@ -63,15 +67,37 @@ export function useSnapshot(intervalMs = 60000) {
     function schedule() { if (alive) timer = setTimeout(tick, gotData.current ? intervalMs : 5000); }
     function onVisible() { if (!document.hidden) { clearTimeout(timer); tick(); } }
 
+    now.current = async () => { clearTimeout(timer); setChecking(true); await tick(); if (alive) setChecking(false); };
+    const onOnline = () => { setOnline(true); now.current(); };
+    const onOffline = () => setOnline(false);
+    window.addEventListener("online", onOnline);
+    window.addEventListener("offline", onOffline);
     tick();
     // The server announces each new data set, so the page updates without waiting for the next poll.
     const stream = "EventSource" in window ? new EventSource("/api/stream") : null;
     stream?.addEventListener("snapshot", () => { if (gotData.current && !document.hidden) { clearTimeout(timer); tick(); } });
+    stream?.addEventListener("open", () => setConnected(true));
+    stream?.addEventListener("error", () => setConnected(false));
     document.addEventListener("visibilitychange", onVisible);
-    return () => { alive = false; stream?.close(); ctl.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
+    return () => { alive = false; window.removeEventListener("online", onOnline); window.removeEventListener("offline", onOffline); stream?.close(); ctl.abort(); clearTimeout(timer); document.removeEventListener("visibilitychange", onVisible); };
   }, [intervalMs]);
 
-  return state;
+  const refresh = useCallback(() => now.current(), []);
+  // A failed request matters more than the event stream, which reconnects by itself.
+  const connection = !online ? "offline" : connected && !state.error ? "live" : "reconnecting";
+  return { ...state, connection, checking, refresh };
+}
+
+/** Stored hourly readings, fetched again whenever a new data set arrives. */
+export function useFrames(stamp) {
+  const [frames, setFrames] = useState([]);
+  useEffect(() => {
+    if (!stamp) return;
+    const ctl = new AbortController();
+    api.replay(ctl.signal).then((r) => setFrames(r.frames || [])).catch(() => {});
+    return () => ctl.abort();
+  }, [stamp]);
+  return frames;
 }
 
 /** Tween a number toward `target` (respects reduced-motion). */
@@ -105,6 +131,15 @@ export function usePrefs() {
   const [threshold, setThreshold] = useState(() => read("airsense-threshold", 200));
   useEffect(() => write("airsense-favs", favs), [favs]);
   useEffect(() => write("airsense-threshold", threshold), [threshold]);
+  // Another open tab changed the saved cities or threshold: follow it.
+  useEffect(() => {
+    const onStorage = (e) => {
+      if (e.key === "airsense-favs") setFavs(read("airsense-favs", []));
+      if (e.key === "airsense-threshold") setThreshold(read("airsense-threshold", 200));
+    };
+    window.addEventListener("storage", onStorage);
+    return () => window.removeEventListener("storage", onStorage);
+  }, []);
   const toggle = (id) => setFavs((f) => (f.includes(id) ? f.filter((x) => x !== id) : [...f, id].slice(-12)));
   return { favs, toggle, threshold, setThreshold };
 }
