@@ -139,6 +139,15 @@ try {
   await page.getByLabel("Replay time").waitFor();
   await page.getByRole("button", { name: "Back to live" }).click();
 
+  // live layer: connection state, manual refresh and what moved since the stored hour
+  await page.locator(".status").getByText(/Readings/).waitFor();
+  await page.getByRole("button", { name: "Check for new readings" }).click();
+  const moving = page.getByRole("region", { name: "What is changing" });
+  await moving.getByRole("button", { name: /Delhi/ }).waitFor();
+  assert.match(await moving.getByRole("button", { name: /Delhi/ }).innerText(), /\+62/);
+  await moving.getByRole("button", { name: "24 hours" }).click();
+  await moving.getByText(/No stored readings from 24 hours ago/).waitFor();
+
   await page.locator("summary", { hasText: "How accurate is the forecast?" }).click();
   await page.getByText("±18").waitFor();
 
@@ -177,6 +186,10 @@ try {
   await phone.locator(".rank-row", { hasText: "Mumbai" }).click();
   await phone.getByRole("button", { name: "Close details" }).click();
   await tabs.getByRole("button", { name: "Map" }).click();
+  await phone.context().setOffline(true);
+  await phone.locator(".status").getByText("Offline").waitFor();
+  await phone.context().setOffline(false);
+  await phone.locator(".status").getByText("Offline").waitFor({ state: "detached" });
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll");
   await phone.close();
 

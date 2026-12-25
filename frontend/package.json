@@ -9,7 +9,8 @@
     "preview": "vite preview",
     "perf": "node e2e/perf.mjs",
     "test:e2e": "node e2e/smoke.mjs",
-    "test:sw": "node e2e/sw.test.mjs"
+    "test:sw": "node e2e/sw.test.mjs",
+    "test:unit": "node e2e/live.test.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.5",

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { X, TrendingUp, TrendingDown, Minus, MapPin, Star, Share2, GitCompareArrows } from "lucide-react";
 import Gauge from "./Gauge";
 import Chart from "./Chart";
@@ -118,12 +118,27 @@ export default function CityPanel({ city, onClose, saved, onToggleSave, comparin
     return () => window.removeEventListener("keydown", onKey);
   }, [onClose]);
 
+  // Phones: drag the sheet's header down to close it.
+  const sheet = useRef(null);
+  const drag = useRef(null);
+  const onTouchStart = (e) => { drag.current = window.innerWidth <= 720 && sheet.current.scrollTop <= 0 ? { from: e.touches[0].clientY, by: 0 } : null; };
+  const onTouchMove = (e) => {
+    if (!drag.current) return;
+    drag.current.by = Math.max(0, e.touches[0].clientY - drag.current.from);
+    sheet.current.style.transform = `translateY(${drag.current.by}px)`;
+  };
+  const onTouchEnd = () => {
+    if (drag.current?.by > 90) onClose();
+    else sheet.current.style.transform = "";
+    drag.current = null;
+  };
+
   const b = band(city.aqi);
   const stations = detail?.stations || [];
 
   return (
-    <aside className="panel" style={{ "--accent": b.color }} aria-label={`Air quality details for ${city.city}`}>
-      <header className="panel-head">
+    <aside ref={sheet} className="panel" style={{ "--accent": b.color }} aria-label={`Air quality details for ${city.city}`}>
+      <header className="panel-head" onTouchStart={onTouchStart} onTouchMove={onTouchMove} onTouchEnd={onTouchEnd} onTouchCancel={onTouchEnd}>
         <div>
           <h2>{city.city}</h2>
           <p className="muted"><MapPin size={13} aria-hidden /> {city.state} · {city.station_count} station{city.station_count === 1 ? "" : "s"} · {timeAgo(city.updated)}</p>
