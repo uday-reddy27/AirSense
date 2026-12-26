@@ -273,6 +273,17 @@ export default function App() {
           </div>
         </section>
 
+        <section className="workspace">
+          <div className="map-card card" ref={mapRef} {...screen("map")}>
+            <ErrorBoundary inline label="The map could not be shown.">
+              <Suspense fallback={<div className="skeleton fill" />}>
+                {!mapSeen || (loading && !data) ? <div className="skeleton fill" /> : <LiveMap cities={allCities} selected={selKey} onSelect={select} theme={theme} />}
+              </Suspense>
+            </ErrorBoundary>
+          </div>
+          <div {...screen("cities")}>{loading && !data ? <div className="card skeleton" style={{ minHeight: 420 }} /> : <Rankings cities={cities} selected={selKey} onSelect={select} />}</div>
+        </section>
+
         <div className="stack live-stack" {...screen("home")}>
           <Watchlist saved={saved} frames={frames} now={dataTime} selected={selKey} onOpen={select} />
           {data && <Movers cities={cities} frames={frames} now={dataTime} onOpen={select} />}
@@ -290,18 +301,8 @@ export default function App() {
             {perm === "default" && saved.length > 0 && <button className="link-btn" onClick={askPermission}><Bell size={14} aria-hidden /> Enable notifications</button>}
             {perm === "denied" && <span className="muted"><BellOff size={14} aria-hidden /> Notifications blocked</span>}
           </div>
+          {!saved.length && <p className="empty-line">Open a city and tap the star to watch it and get alerts.</p>}
           <Alerts saved={saved} onRemove={prefs.toggle} />
-        </section>
-
-        <section className="workspace">
-          <div className="map-card card" ref={mapRef} {...screen("map")}>
-            <ErrorBoundary inline label="The map could not be shown.">
-              <Suspense fallback={<div className="skeleton fill" />}>
-                {!mapSeen || (loading && !data) ? <div className="skeleton fill" /> : <LiveMap cities={allCities} selected={selKey} onSelect={select} theme={theme} />}
-              </Suspense>
-            </ErrorBoundary>
-          </div>
-          <div {...screen("cities")}>{loading && !data ? <div className="card skeleton" style={{ minHeight: 420 }} /> : <Rankings cities={cities} selected={selKey} onSelect={select} />}</div>
         </section>
 
         <div {...screen("cities")}><Compare cities={compared} onRemove={toggleCompare} onClear={() => setCompareIds([])} onOpen={select} /></div>
