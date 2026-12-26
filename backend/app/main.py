@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import logging
 import os
+import re
 import time
 import uuid
 from contextlib import asynccontextmanager
@@ -23,12 +24,15 @@ from . import schemas as S
 from .cpcb import IST
 from .cache import SwrCache
 from .ratelimit import RateLimiter
+from .security import BodyLimit, security_headers
 
 REFRESH_SECONDS = int(os.getenv("REFRESH_SECONDS", "600"))
 STATIC_DIR = Path(os.getenv("STATIC_DIR", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
 
 RATE_LIMIT = int(os.getenv("RATE_LIMIT_PER_MIN", "120"))
 limiter = RateLimiter(RATE_LIMIT)
+# Tighter limits for routes that write to the database or call other services.
+STRICT = {prefix: RateLimiter(limit) for prefix, limit in (("/api/push/", 30), ("/api/lookup", 20), ("/api/client-error", 10))}
 log = logging.getLogger("airsense")
 
 snapshot_cache: SwrCache[dict] = SwrCache(cpcb.load_snapshot, ttl=REFRESH_SECONDS, stale_ttl=6 * 3600)
@@ -78,10 +82,11 @@ app = FastAPI(title="AirSense API", version=VERSION, description="Live India AQI
 app.add_middleware(GZipMiddleware, minimum_size=800)
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[o for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o],
+    allow_origins=[o for o in os.getenv("CORS_ORIGINS", "").split(",") if o],  # the site is same-origin
     allow_methods=["GET", "POST"],
-    allow_headers=["*"],
+    allow_headers=["Content-Type", "If-None-Match"],
 )
+app.add_middleware(BodyLimit, limit=32 * 1024)
 
 
 def client_ip(request: Request) -> str:
@@ -95,7 +100,11 @@ def client_ip(request: Request) -> str:
 async def rate_limit(request: Request, call_next):
     path = request.url.path
     if RATE_LIMIT > 0 and path.startswith("/api/") and path != "/api/health":
-        ok, wait = limiter.allow(client_ip(request))
+        who = client_ip(request)
+        ok, wait = limiter.allow(who)
+        for prefix, strict in STRICT.items():
+            if ok and path.startswith(prefix):
+                ok, wait = strict.allow(who)
         if not ok:
             return JSONResponse({"detail": "Too many requests. Please slow down."}, status_code=429, headers={"Retry-After": str(wait)})
     return await call_next(request)
@@ -105,11 +114,14 @@ async def rate_limit(request: Request, call_next):
 async def headers(request: Request, call_next):
     t0 = time.perf_counter()
     response = await call_next(request)
-    response.headers["X-Request-ID"] = request.headers.get("x-request-id") or uuid.uuid4().hex[:12]
+    given = request.headers.get("x-request-id", "")
+    response.headers["X-Request-ID"] = given if re.fullmatch(r"[A-Za-z0-9-]{1,64}", given) else uuid.uuid4().hex[:12]
     response.headers["Server-Timing"] = "app;dur=%.1f" % ((time.perf_counter() - t0) * 1000)
     response.headers.setdefault("X-Content-Type-Options", "nosniff")
     response.headers.setdefault("Referrer-Policy", "strict-origin-when-cross-origin")
     path = request.url.path
+    for name, value in security_headers(path).items():
+        response.headers.setdefault(name, value)
     if path.startswith("/assets/"):
         response.headers["Cache-Control"] = "public, max-age=31536000, immutable"
     else:  # API, index.html, sw.js, manifest: always revalidate so a new deploy shows at once
@@ -297,7 +309,7 @@ async def get_history(state: str = Query(max_length=80), city: str = Query(max_l
         return {"city": c["id"], "series": [], "summary": {"last_24h": None, "week_ago_24h": None, "change": None}}
 
 
-app.include_router(live.build_router(view, _find_city, lambda: snapshot_cache.value))
+app.include_router(live.build_router(view, _find_city, lambda: snapshot_cache.value, client_ip))
 
 # ---- Frontend (single-container deploy) -------------------------------------
 

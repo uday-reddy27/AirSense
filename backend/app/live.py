@@ -6,7 +6,9 @@ import asyncio
 import json
 import logging
 import os
+from collections import Counter
 from datetime import datetime
+from typing import Annotated
 
 import httpx
 from fastapi import APIRouter, HTTPException, Query, Request
@@ -19,15 +21,18 @@ from .cpcb import IST
 log = logging.getLogger("airsense")
 STREAM_POLL = 5.0
 MAX_STREAMS = 500
+MAX_STREAMS_PER_IP = 20  # generous: many phones share one mobile-network address
 _streams = 0
+_by_ip: Counter[str] = Counter()
 
 
-def events(stamp, is_gone, poll: float = STREAM_POLL):
+def events(stamp, is_gone, poll: float = STREAM_POLL, who: str = ""):
     """Server-sent events: one 'snapshot' per new data set, comments as heartbeat."""
 
     async def generate():
         global _streams
         _streams += 1
+        _by_ip[who] += 1
         try:
             last, quiet = None, 0.0
             yield "retry: 10000\n\n"
@@ -43,6 +48,9 @@ def events(stamp, is_gone, poll: float = STREAM_POLL):
                 quiet += poll
         finally:
             _streams -= 1
+            _by_ip[who] -= 1
+            if _by_ip[who] <= 0:
+                del _by_ip[who]
 
     return generate()
 
@@ -59,7 +67,7 @@ class Subscription(BaseModel):
 
 class SubscribeBody(BaseModel):
     subscription: Subscription
-    cities: list[str] = Field(min_length=1, max_length=12)
+    cities: list[Annotated[str, Field(max_length=170)]] = Field(min_length=1, max_length=12)
     threshold: int = Field(ge=50, le=500)
 
 
@@ -106,16 +114,17 @@ async def _forecast(city: dict) -> list[dict]:
         return []
 
 
-def build_router(view, find_city, snapshot_value) -> APIRouter:
-    """The main module owns the snapshot; these three callables give access to it."""
+def build_router(view, find_city, snapshot_value, client_ip) -> APIRouter:
+    """The main module owns the snapshot; these callables give access to it."""
     router = APIRouter(prefix="/api")
 
     @router.get("/stream")
     async def stream(request: Request):
-        if _streams >= MAX_STREAMS:
+        who = client_ip(request)
+        if _streams >= MAX_STREAMS or _by_ip[who] >= MAX_STREAMS_PER_IP:
             raise HTTPException(503, "Too many live connections", headers={"Retry-After": "60"})
         return StreamingResponse(
-            events(lambda: (snapshot_value() or {}).get("fetched_at"), request.is_disconnected),
+            events(lambda: (snapshot_value() or {}).get("fetched_at"), request.is_disconnected, who=who),
             media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 

@@ -6,6 +6,7 @@ import asyncio
 import json
 import logging
 import os
+import re
 import time
 from datetime import datetime, timezone
 from urllib.parse import urlsplit
@@ -25,8 +26,18 @@ def push_enabled() -> bool:
 
 def allowed_endpoint(url: str) -> bool:
     """Only real push services, so the server can't be made to call arbitrary hosts."""
-    parts = urlsplit(url)
-    host = parts.hostname or ""
+    # Python's urlsplit and the HTTP library disagree about "\\", so an address like
+    # https://evil.example\\@fcm.googleapis.com would pass a host check and still go to
+    # evil.example. Accept only a plain "host" or "host:443" before the path.
+    if "\\" in url or any(c <= " " for c in url):
+        return False
+    try:
+        parts = urlsplit(url)
+        host = parts.hostname or ""
+    except ValueError:
+        return False
+    if not re.fullmatch(r"[a-z0-9.-]+", host) or parts.netloc.lower() not in (host, f"{host}:443"):
+        return False
     return parts.scheme == "https" and any(host == h or (h.startswith(".") and host.endswith(h)) for h in PUSH_HOSTS)
 
 
@@ -99,6 +110,8 @@ def newly_above(cities: list[str], threshold: int, above: set[str], aqi: dict[st
 def _send(sub: dict, payload: str) -> int:
     from pywebpush import WebPushException, webpush
 
+    if not allowed_endpoint(str(sub.get("endpoint", ""))):
+        return 410  # stored before the check was tightened: callers delete it
     try:
         webpush(sub, payload, vapid_private_key=os.environ["VAPID_PRIVATE_KEY"].strip(),
                 vapid_claims={"sub": os.getenv("VAPID_SUBJECT", "mailto:admin@example.com")}, timeout=10, ttl=3600)

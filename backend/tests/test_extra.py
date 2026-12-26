@@ -7,7 +7,7 @@ import httpx
 import pytest
 from fastapi.testclient import TestClient
 
-from app import cpcb, history, main, modelled, openaq
+from app import cpcb, history, main, openaq
 from app.ratelimit import RateLimiter
 
 NOW = datetime(2026, 12, 20, 10, 30, tzinfo=timezone.utc)
