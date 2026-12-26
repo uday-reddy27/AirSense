@@ -1,4 +1,8 @@
-# secrets
+# secrets and local data
+*.pem
+*.key
+*.sqlite3
+*.db
 .env
 .env.*
 !.env.example
