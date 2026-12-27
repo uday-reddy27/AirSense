@@ -1,3 +1,4 @@
+import { Star } from "lucide-react";
 import Live from "./Live";
 import { band, ink } from "../lib";
 import { trail } from "../live";
@@ -15,10 +16,10 @@ function Spark({ values, color }) {
 
 /** The person's starred cities as live tiles. */
 export default function Watchlist({ saved, frames, now, selected, onOpen }) {
-  if (!saved.length) return null;
   return (
     <section className="card watch" aria-label="Your cities">
       <h2>Your cities</h2>
+      {!saved.length ? <p className="empty-line"><Star size={15} aria-hidden /> Open a city and tap the star to watch it here.</p> : (
         <div className="watch-grid">
           {saved.map((c) => {
             const values = trail(frames, c, now);
@@ -34,6 +35,7 @@ export default function Watchlist({ saved, frames, now, selected, onOpen }) {
             );
           })}
         </div>
+      )}
     </section>
   );
 }

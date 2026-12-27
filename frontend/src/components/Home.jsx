@@ -1,12 +1,10 @@
-import { Suspense, lazy, useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { ArrowDown, ArrowUp, LocateFixed, Minus } from "lucide-react";
 import SafeAlert from "./SafeAlert";
 import LanguagePicker from "./LanguagePicker";
 import { bandAdvice, bandName, personalAdvice, useLang } from "../i18n";
-import { api, band, timeAgo } from "../lib";
+import { api, band, ink, timeAgo } from "../lib";
 import { nearestStation, nextHours, sinceYesterday, MAX_STATION_KM } from "../home";
-
-const StationFigure = lazy(() => import("./StationFigure"));
 
 const stored = () => { try { return JSON.parse(localStorage.getItem("airsense-home")); } catch { return null; } };
 const profile = () => { try { return localStorage.getItem("airsense-profile") || "general"; } catch { return "general"; } };
@@ -67,7 +65,6 @@ export default function Home({ cities, fallbackId, onOpen }) {
   if (!city) {
     return (
       <section className="card home home-empty" aria-label="Your air">
-        <Suspense fallback={<div className="figure" />}><StationFigure /></Suspense>
         <h1>What’s the air like where you are?</h1>
         <p className="muted">See your nearest station, the cleanest hour today and how it compares with yesterday.</p>
         <button className="btn" onClick={locate} disabled={busy}><LocateFixed size={18} aria-hidden /> {busy ? "Finding you…" : "Use my location"}</button>
@@ -96,12 +93,14 @@ export default function Home({ cities, fallbackId, onOpen }) {
       </div>
 
       <div className="home-now">
-        <strong className="home-aqi">{city.aqi ?? "–"}</strong>
+        <strong className="home-aqi" style={{ color: ink(b.color) }}>{city.aqi ?? "–"}</strong>
         <div>
-          <p className="home-band"><i style={{ background: b.color }} />{bandName(b.label, lang)}</p>
+          <p className="home-band">{bandName(b.label, lang)}</p>
           <p lang={lang}>{data.insights ? personalAdvice(data.insights.advice.text, lang) : bandAdvice(b.label, city.advice, lang)}</p>
         </div>
       </div>
+      <LanguagePicker lang={lang} onChange={setLang} />
+
       <dl className="facts">
         <div><dt>Nearest station</dt><dd>
           {station ? <>{station.name.split(",")[0]} <b>{station.aqi}</b><small>{station.distance.toFixed(1)} km away</small></>
@@ -118,7 +117,6 @@ export default function Home({ cities, fallbackId, onOpen }) {
         <button className="btn" onClick={() => onOpen(city)}>See full details</button>
         <SafeAlert city={city} />
       </div>
-      <LanguagePicker lang={lang} onChange={setLang} />
       {error && <p className="fineprint" role="status">{error}</p>}
     </section>
   );

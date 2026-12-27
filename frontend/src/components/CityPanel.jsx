@@ -22,7 +22,7 @@ function Pollutants({ values }) {
           <div className="poll-row" key={name}>
             <span className="poll-name">{name}</span>
             <div className="poll-bar" title={`${Math.round(ratio * 100)}% of the CPCB 'satisfactory' limit`}>
-              <i style={{ transform: `scaleX(${Math.min(1, ratio * 0.6)})`, background: ratio <= 1 ? "var(--good)" : ratio <= 2 ? "var(--mod)" : "var(--bad)" }} />
+              <i style={{ width: `${Math.min(100, ratio * 60)}%`, background: ratio <= 1 ? "var(--good)" : ratio <= 2 ? "var(--mod)" : "var(--bad)" }} />
             </div>
             <span className="poll-val">{v}<small> {UNITS[name] || "µg/m³"}</small></span>
           </div>
@@ -66,7 +66,7 @@ function Insights({ city }) {
     return () => ctl.abort();
   }, [city.id, city.aqi, profile]);
 
-  if (data?.failed) return <section><p className="advice">{city.advice}</p><p className="muted">Personal insights are unavailable right now.</p></section>;
+  if (data?.failed) return <section><p className="muted">Insights are unavailable right now.</p></section>;
   const { change_1h: change, confidence, advice, best_hours: best, model } = data || {};
   return (
     <section>
@@ -157,9 +157,11 @@ export default function CityPanel({ city, onClose, saved, onToggleSave, comparin
       <div className="panel-hero">
         <Gauge aqi={city.aqi} size={190} />
         <div className="panel-hero-side">
+          <div className="chip" style={{ background: `${b.color}22`, color: ink(b.color) }}>{b.label}</div>
           {city.dominant && <p className="muted">Main pollutant<br /><strong>{city.dominant}</strong></p>}
         </div>
       </div>
+      <p className="advice">{city.advice}</p>
       <SafeAlert city={city} />
 
       <Insights city={city} />
