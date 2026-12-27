@@ -141,7 +141,7 @@ try {
 
   // live layer: connection state, manual refresh and what moved since the stored hour
   await page.locator(".status").getByText(/Readings/).waitFor();
-  await page.getByRole("button", { name: "Check for new readings" }).click();
+  await page.getByRole("button", { name: "Refresh readings" }).click();
   const moving = page.getByRole("region", { name: "What is changing" });
   await moving.getByRole("button", { name: /Delhi/ }).waitFor();
   assert.match(await moving.getByRole("button", { name: /Delhi/ }).innerText(), /\+62/);
@@ -161,6 +161,7 @@ try {
   const station = { state: "Delhi", city: "Delhi", name: "Anand Vihar, Delhi - DPCC", lat: 28.65, lon: 77.31, aqi: 340, updated: null };
   await phone.route("**/api/stations", (r) => r.fulfill({ json: { stations: [station] } }));
   await phone.goto(BASE);
+  await phone.locator(".status").getByRole("button", { name: "Refresh readings" }).waitFor();
   await phone.getByRole("heading", { name: /air like where you are/ }).waitFor();
   assert.equal(await phone.locator(".map").count(), 0, "map is not loaded until its tab is opened");
   const tabs = phone.getByRole("navigation", { name: "Sections" });

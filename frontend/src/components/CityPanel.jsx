@@ -100,6 +100,7 @@ export default function CityPanel({ city, onClose, saved, onToggleSave, comparin
   const [hist, setHist] = useState(null);
   const [shareMsg, setShareMsg] = useState("");
   const [fc, setFc] = useState({ loading: true });
+  const [retry, setRetry] = useState(0);
 
   useEffect(() => {
     const ctl = new AbortController();
@@ -110,7 +111,7 @@ export default function CityPanel({ city, onClose, saved, onToggleSave, comparin
     api.city(city, ctl.signal).then(setDetail).catch(() => {});
     api.forecast(city, ctl.signal).then((d) => setFc({ data: d })).catch((e) => e.name !== "AbortError" && setFc({ error: e.message }));
     return () => ctl.abort();
-  }, [city.id, city.aqi]);
+  }, [city.id, city.aqi, retry]);
 
   useEffect(() => {
     const onKey = (e) => e.key === "Escape" && onClose();
@@ -167,7 +168,7 @@ export default function CityPanel({ city, onClose, saved, onToggleSave, comparin
       <section>
         <h3>Next 48 hours</h3>
         {fc.loading && <div className="skeleton" style={{ height: 220 }} />}
-        {fc.error && <p className="muted">Forecast unavailable: {fc.error}</p>}
+        {fc.error && <p className="muted">{fc.error}. <button className="link-btn" onClick={() => setRetry((n) => n + 1)}>Try again</button></p>}
         {fc.data && (<><Outlook data={fc.data} /><Chart series={fc.data.series} /><p className="fineprint">{fc.data.model}</p></>)}
       </section>
 

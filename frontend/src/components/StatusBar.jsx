@@ -15,7 +15,7 @@ export default function StatusBar({ state, readingAt, changed, checking, onRefre
       <span className="status-state"><i aria-hidden />{title}</span>
       <span className="status-note">{changed > 0 ? `${changed} ${changed === 1 ? "city" : "cities"} changed in the last update` : hint}</span>
       <span className="status-age">{readingAt ? `Readings ${timeAgo(readingAt)}` : "Waiting for readings"}</span>
-      <button onClick={onRefresh} disabled={checking || state === "offline"} aria-label="Check for new readings">
+      <button onClick={onRefresh} disabled={checking || state === "offline"} aria-label="Refresh readings">
         <RefreshCw size={15} className={checking ? "spin" : ""} aria-hidden /><span>Refresh</span>
       </button>
     </div>
