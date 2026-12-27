@@ -133,7 +133,7 @@ h1 { font: 700 clamp(30px, 4vw, 42px)/1.1 var(--display); letter-spacing: -0.02e
 /* ───────── Workspace ───────── */
 .workspace { display: grid; grid-template-columns: 1fr 380px; gap: 16px; align-items: start; }
 .map-card { position: relative; height: 640px; overflow: hidden; padding: 0; }
-.map-card { }
+.map-card { isolation: isolate; }
 .map, .map.leaflet-container { position: absolute; inset: 0; background: var(--bg); font-family: var(--font); }
 .map .leaflet-control-attribution { font-size: 10px; background: color-mix(in srgb, var(--bg) 70%, transparent); color: var(--muted); }
 .map .leaflet-control-attribution a { color: var(--muted); }
