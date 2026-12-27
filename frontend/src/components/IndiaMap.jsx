@@ -18,12 +18,12 @@ const Block = L.CircleMarker.extend({
     const { x, y } = this._point;
     const { radius, color, text, est, sel } = this.options;
     const side = radius * 2;
-    const ink = est ? "#111827" : text !== "–" && Number(text) <= 200 ? "#0d1117" : "#fff";
+    const ink = text !== "–" && Number(text) <= 200 ? "#0d1117" : "#fff";
     ctx.setLineDash(est ? [3, 2] : []);
-    ctx.fillStyle = est ? "#fff" : color;
+    ctx.fillStyle = color;
     ctx.fillRect(x - radius, y - radius, side, side);
     ctx.lineWidth = sel ? 3 : est ? 2 : 1;
-    ctx.strokeStyle = sel ? "#fff" : est ? color : "#0d1117";
+    ctx.strokeStyle = sel ? "#fff" : "#0d1117";
     ctx.strokeRect(x - radius, y - radius, side, side);
     if (sel) { ctx.lineWidth = 2; ctx.strokeStyle = "#0d1117"; ctx.strokeRect(x - radius - 2.5, y - radius - 2.5, side + 5, side + 5); }
     ctx.setLineDash([]);
