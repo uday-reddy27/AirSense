@@ -94,8 +94,14 @@ export function useFrames(stamp) {
   useEffect(() => {
     if (!stamp) return;
     const ctl = new AbortController();
-    api.replay(ctl.signal).then((r) => setFrames(r.frames || [])).catch(() => {});
-    return () => ctl.abort();
+    let timer;
+    // A server that has just restarted (or a sleeping database) can answer with nothing: ask again a few times.
+    const load = (tries) => {
+      const again = () => { if (!ctl.signal.aborted && tries > 0) timer = setTimeout(() => load(tries - 1), 15000); };
+      api.replay(ctl.signal).then((r) => { if (r.frames?.length) setFrames(r.frames); else again(); }).catch(again);
+    };
+    load(4);
+    return () => { ctl.abort(); clearTimeout(timer); };
   }, [stamp]);
   return frames;
 }
