@@ -18,13 +18,13 @@ const sleep = (ms, signal) => new Promise((res, rej) => {
 });
 
 /** fetch with a hard timeout that still honours the caller's AbortSignal. */
-async function fetchWithTimeout(url, { signal, timeout = 15000, headers } = {}) {
+async function fetchWithTimeout(url, { signal, timeout = 15000, headers, method, body } = {}) {
   const ctl = new AbortController();
   const onAbort = () => ctl.abort();
   signal?.addEventListener("abort", onAbort, { once: true });
   const timer = setTimeout(() => ctl.abort(new DOMException("Timed out", "TimeoutError")), timeout);
   try {
-    return await fetch(url, { signal: ctl.signal, headers });
+    return await fetch(url, { signal: ctl.signal, headers, method, body });
   } catch (e) {
     if (signal?.aborted) throw new DOMException("Aborted", "AbortError");
     throw new ApiError(ctl.signal.reason?.name === "TimeoutError" ? "The server took too long to answer." : "Network problem. Check your connection.", { cause: e });
@@ -55,7 +55,7 @@ async function getJson(url, { retries = 2, ...opts } = {}) {
 }
 
 const postJson = async (url, body) => {
-  const r = await fetch(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
+  const r = await fetchWithTimeout(url, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body) });
   if (!r.ok) throw await toError(r);
   return r.json();
 };

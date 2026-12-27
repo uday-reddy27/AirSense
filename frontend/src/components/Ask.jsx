@@ -14,7 +14,7 @@ export default function Ask() {
   };
   return (
     <section className="card ask" aria-label="Ask AirSense">
-      <h3>Ask AirSense</h3>
+      <h2>Ask AirSense</h2>
       <form onSubmit={send}>
         <input value={q} maxLength={200} onChange={(e) => setQ(e.target.value)} placeholder="Is it safe to jog in Hyderabad at 6 pm?" aria-label="Your question" />
         <button className="tool" disabled={busy}>{busy ? "Checking…" : "Ask"}</button>

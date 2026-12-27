@@ -204,14 +204,14 @@ export default function App() {
     <div className="app">
       <a className="skip" href="#main">Skip to content</a>
       <header className="top">
-        <a className="brand" href="#/" onClick={() => { close(); showView("home"); }}>
+        <a className="brand" aria-label="AirSense home" href="#/" onClick={() => { close(); showView("home"); }}>
           <Logo />
           <span>AirSense</span>
         </a>
-        <button className="search-btn" onClick={() => setSearchOpen(true)} aria-label="Search cities">
+        <button className="search-btn" onClick={() => setSearchOpen(true)}>
           <SearchIcon size={16} aria-hidden />
           <span>Search any city</span>
-          <kbd>⌘K</kbd>
+          <kbd aria-hidden>⌘K</kbd>
         </button>
         <div className="top-right">
           <button className="icon-btn" onClick={nearMe} disabled={locating} aria-label="Show the city nearest to me" title="Near me"><LocateFixed size={18} className={locating ? "spin" : ""} /></button>
@@ -247,6 +247,7 @@ export default function App() {
       <StatusBar state={connection} readingAt={measuredAt} changed={changed} checking={checking} onRefresh={refresh} />
 
       <main id="main">
+        {view !== "home" && <h1 className="sr-only">AirSense: live air quality in India</h1>}
         <section className="hero" {...screen("home")}>
           {data ? <Home cities={allCities} fallbackId={prefs.favs[0]} onOpen={select} /> : <div className="card skeleton" style={{ minHeight: 420 }} />}
 

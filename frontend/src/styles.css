@@ -65,7 +65,6 @@ kbd { font: 11px var(--font); padding: 2px 8px; background: var(--surface-2); co
 .search-btn:hover { border-color: var(--accent); }
 .search-btn span { flex: 1; text-align: left; }
 .top-right { display: flex; align-items: center; gap: 12px; }
-.live { display: inline-flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 600; padding: 8px 12px; background: color-mix(in srgb, var(--good) 15%, transparent); color: var(--good); }
 .icon-btn { width: 38px; height: 38px; display: grid; place-items: center; border: 1px solid var(--line); background: var(--surface); }
 .icon-btn:hover { background: var(--surface-2); }
 
@@ -192,7 +191,7 @@ h1 { font: 700 clamp(30px, 4vw, 42px)/1.1 var(--display); letter-spacing: -0.02e
 .rank-n { width: 22px; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
 .rank-bar { width: 56px; height: 5px; background: var(--surface-2); overflow: hidden; flex: none; }
 .rank-bar i { display: block; height: 100%; }
-.rank-aqi { width: 38px; text-align: right; font: 700 17px var(--display); font-variant-numeric: tabular-nums; }
+.rank-aqi { width: 38px; text-align: right; font: 700 19px var(--display); font-variant-numeric: tabular-nums; }
 .more { margin: 8px; padding: 8px; border: 1px solid var(--line); background: none; font-size: 13px; color: var(--muted); }
 
 /* ───────── Search palette ───────── */
@@ -313,7 +312,7 @@ html { scroll-behavior: smooth; scrollbar-color: var(--line) transparent; }
 .inline-field { display: flex; align-items: center; gap: 8px; font-size: 13px; margin-bottom: 8px; }
 .inline-field select { font: inherit; padding: 4px 8px; }
 .badge { display: inline-block; font-size: 12px; padding: 3px 12px; border: 1px solid currentColor; }
-.badge.high { color: var(--good); } .badge.medium { color: var(--mod); } .badge.low { color: var(--bad); }
+.badge.high { color: color-mix(in srgb, var(--good), var(--shade) var(--ink-amt)); } .badge.medium { color: color-mix(in srgb, var(--mod), var(--shade) var(--ink-amt)); } .badge.low { color: color-mix(in srgb, var(--bad), var(--shade) var(--ink-amt)); }
 .accuracy { padding: 16px 16px; margin-top: 16px; overflow-x: auto; }
 .accuracy summary { cursor: pointer; font-weight: 600; }
 .accuracy table { width: 100%; border-collapse: collapse; margin-top: 12px; font-size: 14px; }
@@ -325,7 +324,6 @@ html { scroll-behavior: smooth; scrollbar-color: var(--line) transparent; }
 .tool { background: var(--surface); color: var(--text); border-color: var(--line); min-height: 36px; }
 .tool-time { background: var(--surface); color: var(--text); }
 .ask .tool { min-width: 72px; justify-content: center; min-height: 44px; background: var(--text); color: var(--bg); }
-.ask h3 { margin: 0 0 12px; font: 700 18px var(--display); }
 .ask input, .filters input, .filters select { min-height: 40px; }
 .workspace > * { min-width: 0; }
 #home, #map, #cities, #ask { scroll-margin-top: 76px; }
@@ -379,20 +377,18 @@ html { scroll-behavior: smooth; scrollbar-color: var(--line) transparent; }
 @media (max-width: 1100px) { .hero { grid-template-columns: minmax(0, 1fr); } }
 
 /* ───────── Blocks: square corners, solid rules, no blur or shadow ───────── */
-.card, .banner, .advice, .stat, .icon-btn, .search-btn, .btn, .tool, .saved-chip, .palette, .toast, .outlook, .chart-empty, .stations li, .est-note, .more, .live, .chip { border: var(--rule); }
+.card, .banner, .advice, .stat, .icon-btn, .search-btn, .btn, .tool, .saved-chip, .palette, .toast, .outlook, .chart-empty, .stations li, .est-note, .more, .chip { border: var(--rule); }
 .stat, .stations li, .advice, .outlook { background: var(--surface-2); }
 .btn { background: var(--accent); border-color: var(--line); color: var(--on-accent); }
 .btn.secondary, .btn.ghost { background: transparent; color: var(--text); }
 .btn:hover:not(:disabled), .icon-btn:hover:not(:disabled), .search-btn:hover, .saved-chip:hover, .tool:hover { border-color: var(--text); }
 .icon-btn:hover:not(:disabled) { transform: none; }
-.live { color: var(--text); background: var(--surface); }
-.live svg { color: var(--good); }
 .logo { flex: none; display: block; border: 1.5px solid var(--line); }
 .app > .top.top { background: var(--bg); border-bottom: var(--rule); margin-bottom: 16px; }
 .chip { border-width: 1.5px; border-color: currentColor; }
 
 /* Block titles sit in their own ruled strip. */
-.alerts-block > h2, .ask > h3 { margin: 0; padding: 12px 16px; border-bottom: var(--rule); font: 700 17px var(--display); background: var(--surface-2); }
+.alerts-block > h2, .ask > h2 { margin: 0; padding: 12px 16px; border-bottom: var(--rule); font: 700 17px var(--display); background: var(--surface-2); }
 .accuracy summary, .guide summary { font-family: var(--display); font-weight: 700; }
 
 .home { border-top: 8px solid var(--accent); }
@@ -451,7 +447,7 @@ html { scroll-behavior: smooth; scrollbar-color: var(--line) transparent; }
   [data-screen][data-active="false"] { display: none !important; }
   html { scroll-behavior: auto; }
   .app > .top.top { flex-wrap: nowrap; gap: 8px; margin: 0 -10px 12px; padding: 8px 12px; }
-  .brand > span:last-child, .live, .search-btn kbd { display: none; }
+  .brand > span:last-child, .search-btn kbd { display: none; }
   .logo { width: 44px; height: 44px; }
   .search-btn { flex: 1; min-width: 0; max-width: none; min-height: 44px; }
   .top-right { gap: 8px; }
@@ -477,7 +473,9 @@ html { scroll-behavior: smooth; scrollbar-color: var(--line) transparent; }
   .home-now { gap: 16px; }
   .home-actions .btn, .home-actions .safe-alert { width: 100%; max-width: none; }
   .india > * { padding: 12px; }
-  .stats .stat { padding: 12px 12px; }
+  .stats .stat { padding: 12px; min-width: 0; }
+  .stat-value { font-size: 19px; white-space: normal; overflow-wrap: anywhere; }
+  .accuracy summary, .guide summary { display: list-item; min-height: 44px; line-height: 44px; }
   .map-card { height: calc(100dvh - 148px - env(safe-area-inset-bottom)); min-height: 400px; }
   .alerts-block .saved-alert { display: grid; }
   .alerts-block .saved-alert label { display: flex; align-items: center; justify-content: space-between; }
@@ -524,4 +522,6 @@ html { scroll-behavior: smooth; scrollbar-color: var(--line) transparent; }
 @media (max-width: 720px) {
   select, .filters input, .ask input, .btn.ghost, .seg button, .map-tools .tool, .link-btn { min-height: 44px; }
   .panel-head .icon-btn, .icon-btn.sm { width: 44px; height: 44px; }
+  .figure { width: min(220px, 100%); }
 }
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
