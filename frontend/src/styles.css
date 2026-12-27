@@ -439,7 +439,8 @@ html { scroll-behavior: smooth; scrollbar-color: var(--line) transparent; }
 
 .alerts-block .manage summary { padding: 12px 16px; cursor: pointer; font-weight: 700; font-family: var(--display); }
 .alerts-block .manage > :not(summary) { margin-left: 16px; margin-right: 16px; }
-.hero > .india { align-self: start; }
+.india .dist { flex: 1; display: flex; flex-direction: column; }
+.india .legend { flex: 1; grid-auto-rows: 1fr; }
 .tabbar { display: none; }
 
 @media (max-width: 720px) {
@@ -534,3 +535,8 @@ html { scroll-behavior: smooth; scrollbar-color: var(--line) transparent; }
 .alerts-block .manage p { font-size: 13px; }
 .alerts-block .manage label { display: flex; align-items: center; gap: 8px; min-height: 36px; font-size: 14px; }
 .alerts-block .manage[open] { padding-bottom: 16px; }
+/* while search (or the phone's city sheet) is open, only it scrolls */
+@media (min-width: 721px) { html { scrollbar-gutter: stable; } }
+html:has(.overlay) { overflow: hidden; }
+.overlay, .palette ul { overscroll-behavior: contain; }
+@media (max-width: 720px) { html:has(.panel) { overflow: hidden; } .panel { overscroll-behavior: contain; } }
