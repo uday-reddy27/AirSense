@@ -15,6 +15,7 @@ from fastapi import APIRouter, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 
+from .cache import SwrCache
 from . import accuracy, ask, db, forecast, history, insights, model, notify, places, smart_alerts, wind
 from .cpcb import IST
 
@@ -157,10 +158,16 @@ def build_router(view, find_city, snapshot_value, client_ip) -> APIRouter:
             log.warning("replay unavailable (%s)", type(exc).__name__)
             return {"frames": [], "persistent": db.persistent()}
 
+    async def load_scores() -> dict:
+        return {**await accuracy.report(), "warnings": await smart_alerts.report()}
+
+    # The figures change slowly and the database can be slow to wake: answer from memory.
+    scores: SwrCache[dict] = SwrCache(load_scores, ttl=600, stale_ttl=24 * 3600)
+
     @router.get("/accuracy")
     async def forecast_accuracy():
         try:
-            return {**await accuracy.report(), "warnings": await smart_alerts.report()}
+            return await scores.get()
         except db.errors() as exc:
             log.warning("accuracy unavailable (%s)", type(exc).__name__)
             raise HTTPException(503, "Accuracy figures are unavailable right now") from None

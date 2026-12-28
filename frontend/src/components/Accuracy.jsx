@@ -7,15 +7,14 @@ const cell = (v) => (v == null ? "–" : `±${v}`);
 export default function Accuracy() {
   const [data, setData] = useState(null);
   const [error, setError] = useState("");
-  const load = (e) => {
-    if (!e.currentTarget.open) return;
+  const load = () => {
     setError("");
     api.accuracy().then(setData).catch((err) => setError(err.message));
   };
   return (
-    <details className="card accuracy" onToggle={load}>
+    <details className="card accuracy" onToggle={(e) => { if (e.currentTarget.open) load(); }}>
       <summary>How accurate is the forecast?</summary>
-      {error && <p className="muted">{error}</p>}
+      {error && <p className="muted">{error} <button className="link-btn" onClick={load}>Try again</button></p>}
       {!data && !error && <p className="muted">Loading…</p>}
       {data && (
         <>
