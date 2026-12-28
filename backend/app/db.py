@@ -60,14 +60,21 @@ def _execute(fn: Callable[[Cursor], T]) -> T:
     if persistent():
         import psycopg
 
-        with psycopg.connect(os.environ["DATABASE_URL"].strip(), connect_timeout=10, prepare_threshold=None) as con:
-            url = os.environ["DATABASE_URL"].strip()
-            if url not in _ready:  # each statement is a network round trip: do them once
-                for statement in SCHEMA:
-                    con.execute(statement)
-                con.commit()
-                _ready.add(url)
-            return fn(Cursor(con, True))
+        url = os.environ["DATABASE_URL"].strip()
+        while True:
+            fresh = url not in _ready
+            try:
+                with psycopg.connect(url, connect_timeout=10, prepare_threshold=None) as con:
+                    if fresh:  # each statement is a network round trip: do them once
+                        for statement in SCHEMA:
+                            con.execute(statement)
+                        con.commit()
+                        _ready.add(url)
+                    return fn(Cursor(con, True))
+            except psycopg.errors.UndefinedTable:  # tables removed since: create them again
+                _ready.discard(url)
+                if fresh:
+                    raise
     try:
         con = _open_sqlite(_sqlite_path())
     except (OSError, sqlite3.OperationalError):
