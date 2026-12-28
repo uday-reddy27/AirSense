@@ -12,6 +12,7 @@ from typing import Callable, TypeVar
 
 T = TypeVar("T")
 _lock = asyncio.Lock()
+_ready: set[str] = set()  # databases whose tables were already created by this process
 SCHEMA = (
     "CREATE TABLE IF NOT EXISTS hourly (city_id TEXT NOT NULL, hour TEXT NOT NULL, aqi INTEGER NOT NULL, source TEXT, PRIMARY KEY (city_id, hour))",
     "CREATE TABLE IF NOT EXISTS push_subs (endpoint TEXT PRIMARY KEY, sub TEXT NOT NULL, cities TEXT NOT NULL, threshold INTEGER NOT NULL, above TEXT NOT NULL DEFAULT '')",
@@ -60,8 +61,12 @@ def _execute(fn: Callable[[Cursor], T]) -> T:
         import psycopg
 
         with psycopg.connect(os.environ["DATABASE_URL"].strip(), connect_timeout=10, prepare_threshold=None) as con:
-            for statement in SCHEMA:
-                con.execute(statement)
+            url = os.environ["DATABASE_URL"].strip()
+            if url not in _ready:  # each statement is a network round trip: do them once
+                for statement in SCHEMA:
+                    con.execute(statement)
+                con.commit()
+                _ready.add(url)
             return fn(Cursor(con, True))
     try:
         con = _open_sqlite(_sqlite_path())
