@@ -325,7 +325,7 @@ export default function App() {
           Readings: <a href="https://www.data.gov.in/resource/real-time-air-quality-index-various-locations" target="_blank" rel="noreferrer">CPCB via data.gov.in</a> (Government Open Data License – India), plus <a href="https://openaq.org" target="_blank" rel="noreferrer">OpenAQ</a> stations where CPCB has none.
           Forecast: <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noreferrer">Open-Meteo</a> CAMS model. Map © OpenStreetMap contributors. Dashed map squares are modelled estimates for cities with no current CPCB feed.{data?.ignored_readings ? ` ${data.ignored_readings} readings outside plausible ranges (likely unit or sensor errors) were ignored.` : ""}
         </p>
-        <p>AQI from CPCB stations is a 24-hour figure on India's National AQI scale, and a city shows the average of its stations. “Last hour” is AirSense's own calculation from CPCB's hourly values, not an official AQI. Other sites may use a different scale or source. Not for medical or emergency decisions.</p>
+        <p>AQI from CPCB stations is a 24-hour figure on India's National AQI scale, and a city shows the average of its stations.{cities.some((c) => c.last_hour != null) && " “Last hour” is AirSense's own calculation from CPCB's hourly values, not an official AQI."} Other sites may use a different scale or source. Not for medical or emergency decisions.</p>
       </footer>
 
       <TabBar view={view} onView={showView} saved={saved.length} />
