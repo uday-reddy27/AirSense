@@ -1,0 +1,8 @@
+name: Feed reach (temporary)
+on: { push: { branches: [tmp/feed-reach] } }
+permissions: {}
+jobs:
+  try:
+    runs-on: ubuntu-24.04
+    steps:
+      - run: curl -sS -o /tmp/feed.xml --connect-timeout 20 --max-time 60 -w 'http=%{http_code} bytes=%{size_download} connect=%{time_connect}s\n' https://airquality.cpcb.gov.in/caaqms/rss_feed || true
