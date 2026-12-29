@@ -93,7 +93,7 @@ Source priority per city: **CPCB → OpenAQ → modelled**. Every record carries
 
 ## Accuracy notes
 
-- The AQI shown is an **instant estimate** from hourly feed values using the CPCB breakpoints. The official CPCB bulletin averages PM over 24 h and O₃/CO over 8 h, so figures can differ.
+- AQI from CPCB stations is the **24-hour** figure on the India scale; a city shows the average of its stations. **Last hour** is calculated here from the hourly values in CPCB's station feed (`CPCB_HOURLY_URL`) and is not an official AQI.
 - Stations need ≥ 3 pollutants including PM2.5 or PM10 to get an AQI (CPCB rule); others show "–".
 - The forecast is modelled (CAMS), not station data, and is converted with the same AQI breakpoints.
 - Feed data is shown as published and can contain sensor faults; it is not medical advice.

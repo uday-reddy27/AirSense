@@ -38,6 +38,14 @@ def no_real_probe(monkeypatch):
 
 
 @pytest.fixture(autouse=True)
+def no_hourly_feed(monkeypatch):
+    from app import last_hour
+
+    monkeypatch.setattr(last_hour, "FEED_URL", "")
+    monkeypatch.setattr(last_hour, "status", {"stations": 0, "error": None})
+
+
+@pytest.fixture(autouse=True)
 def fresh_openaq(monkeypatch):
     """OpenAQ caches are module-level; reset them and skip pacing so tests are instant and independent."""
     from app import openaq

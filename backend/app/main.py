@@ -19,7 +19,7 @@ from fastapi.middleware.gzip import GZipMiddleware
 from fastapi.responses import FileResponse, JSONResponse
 from pydantic import BaseModel, Field
 
-from . import accuracy, cpcb, db, forecast, history, live, notify, openaq, places, smart_alerts
+from . import accuracy, cpcb, db, forecast, history, last_hour, live, notify, openaq, places, smart_alerts
 from . import schemas as S
 from .cpcb import IST
 from .cache import SwrCache
@@ -212,6 +212,8 @@ async def health():
         "reading_age_s": reading_age(snapshot_cache.value),
         "version": VERSION,
         "openaq_units": openaq.units_seen,
+        "last_hour_stations": last_hour.status["stations"],
+        "last_hour_error": last_hour.status["error"],
         "status": "ok",
         "snapshot_age_s": snapshot_cache.age,
         "live": bool(os.getenv("DATA_GOV_API_KEY")),
