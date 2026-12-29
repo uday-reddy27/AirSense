@@ -129,6 +129,8 @@ def build_router(view, find_city, snapshot_value, client_ip) -> APIRouter:
             media_type="text/event-stream", headers={"Cache-Control": "no-cache", "X-Accel-Buffering": "no"},
         )
 
+    trained: dict[str, tuple] = {}
+
     @router.get("/insights")
     async def city_insights(state: str = Query(max_length=80), city: str = Query(max_length=80), profile: str = Query("general", max_length=20)):
         v = await view()
@@ -141,7 +143,13 @@ def build_router(view, find_city, snapshot_value, client_ip) -> APIRouter:
         # history of a modelled city is itself modelled, so it never counts as station data
         measured = model.hourly_points(series) if c["source"] != "modelled" else []
         if len(measured) >= 168:
-            predicted, basis = await asyncio.to_thread(model.train, measured), "stored station history"
+            # Training costs CPU, so reuse the result until a new reading arrives.
+            key = (len(measured), measured[-1])
+            if trained.get(c["id"], (None,))[0] != key:
+                if len(trained) >= 800:
+                    trained.clear()
+                trained[c["id"]] = (key, await asyncio.to_thread(model.train, measured))
+            predicted, basis = trained[c["id"]][1], "stored station history"
         return {
             "change_1h": insights.change_since(series, c["aqi"], now),
             "confidence": insights.confidence(c, stations, series, now),
@@ -150,10 +158,18 @@ def build_router(view, find_city, snapshot_value, client_ip) -> APIRouter:
             "model": {**predicted, "basis": basis} if predicted else None,
         }
 
+    replays: dict[int, SwrCache] = {}  # at most one per allowed "hours" value
+
     @router.get("/replay")
     async def replay(hours: int = Query(24, ge=2, le=72)):
+        # Every visitor asks for this: read the database once a minute, not once per visit.
+        if hours not in replays:
+            replays[hours] = SwrCache(lambda: history.frames(hours), ttl=60, stale_ttl=600)
         try:
-            return {"frames": await history.frames(hours), "persistent": db.persistent()}
+            frames = await replays[hours].get()
+            if not frames:
+                del replays[hours]  # nothing yet: ask again next time
+            return {"frames": frames, "persistent": db.persistent()}
         except db.errors() as exc:
             log.warning("replay unavailable (%s)", type(exc).__name__)
             return {"frames": [], "persistent": db.persistent()}

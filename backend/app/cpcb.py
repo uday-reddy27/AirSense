@@ -288,7 +288,8 @@ async def load_snapshot() -> dict:
             rows += await asyncio.wait_for(fetch_missing(have), 20)
         except Exception as exc:
             log.warning("modelled gap-fill skipped (%s)", describe(exc))
-        return last_hour.apply(build_snapshot(rows), await hourly)
+        await asyncio.wait({hourly}, timeout=3)  # an extra must not hold up the main figures
+        return last_hour.apply(build_snapshot(rows), hourly.result() if hourly.done() else {})
     except Exception as exc:  # incl. timeouts: degrade instead of showing nothing
         try:
             detail = await asyncio.wait_for(probing, 16)

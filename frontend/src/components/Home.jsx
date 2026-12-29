@@ -3,7 +3,7 @@ import { ArrowDown, ArrowUp, LocateFixed, Minus } from "lucide-react";
 import SafeAlert from "./SafeAlert";
 import LanguagePicker from "./LanguagePicker";
 import { bandAdvice, bandName, personalAdvice, useLang } from "../i18n";
-import { api, band, timeAgo } from "../lib";
+import { SCALE, api, band, timeAgo } from "../lib";
 import { nearestStation, nextHours, sinceYesterday, MAX_STATION_KM } from "../home";
 
 const StationFigure = lazy(() => import("./StationFigure"));
@@ -103,6 +103,12 @@ export default function Home({ cities, fallbackId, onOpen }) {
           <p lang={lang}>{data.insights ? personalAdvice(data.insights.advice.text, lang) : bandAdvice(b.label, city.advice, lang)}</p>
         </div>
       </div>
+      {city.aqi != null && (
+        <div className="scale" style={{ "--pos": `${Math.min(500, city.aqi) / 5}%` }} role="img" aria-label={`AQI ${city.aqi} on a scale of 0 to 500`}>
+          {SCALE.map((s) => <i key={s.label} style={{ background: s.color }} />)}
+          <b />
+        </div>
+      )}
       <dl className="facts">
         <div><dt>Nearest station</dt><dd>
           {station ? <>{station.name.split(",")[0]} <b>{station.aqi}</b><small>{station.distance.toFixed(1)} km away{station.last_hour != null ? `, last hour ${station.last_hour}` : ""}, updated {timeAgo(station.updated)}</small></>

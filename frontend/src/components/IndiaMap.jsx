@@ -29,7 +29,7 @@ const Block = L.CircleMarker.extend({
     ctx.setLineDash([]);
     if (radius >= 11) {
       ctx.fillStyle = ink;
-      ctx.font = "700 11px 'Space Grotesk Variable', system-ui, sans-serif";
+      ctx.font = "700 11px 'Inter Variable', system-ui, sans-serif";
       ctx.textAlign = "center";
       ctx.textBaseline = "middle";
       ctx.fillText(text, x, y + 0.5);
