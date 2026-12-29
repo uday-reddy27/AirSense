@@ -1,0 +1,32 @@
+<AqIndex><Country id="India"><State id="Telangana"><City id="Hyderabad">
+<Station id="Kokapet, Hyderabad - TSPCB" lastupdate="29-12-2026 14:00:00" latitude="17.393559" longitude="78.339194">
+<Pollutant_Index id="PM2.5" Min="45" Max="83" Avg="58" Hourly_sub_index="71"/>
+<Pollutant_Index id="PM10" Min="57" Max="101" Avg="77" Hourly_sub_index="97"/>
+<Pollutant_Index id="NO2" Min="10" Max="15" Avg="12" Hourly_sub_index="13"/>
+<Pollutant_Index id="NH3" Min="2" Max="3" Avg="3" Hourly_sub_index="3"/>
+<Pollutant_Index id="SO2" Min="5" Max="13" Avg="8" Hourly_sub_index="11"/>
+<Pollutant_Index id="CO" Min="20" Max="47" Avg="28" Hourly_sub_index="25"/>
+<Pollutant_Index id="OZONE" Min="13" Max="36" Avg="23" Hourly_sub_index="30"/>
+<Air_Quality_Index Value="77" Predominant_Parameter="PM10"/>
+</Station>
+<Station id="Central University, Hyderabad - TSPCB" lastupdate="29-12-2026 14:00:00" latitude="17.460103" longitude="78.334361">
+<Pollutant_Index id="PM2.5" Min="8" Max="53" Avg="32" Hourly_sub_index="25"/>
+<Pollutant_Index id="PM10" Min="7" Max="45" Avg="27" Hourly_sub_index="22"/>
+<Pollutant_Index id="NO2" Min="14" Max="20" Avg="17" Hourly_sub_index="15"/>
+<Pollutant_Index id="NH3" Min="2" Max="4" Avg="3" Hourly_sub_index="3"/>
+<Pollutant_Index id="SO2" Min="6" Max="15" Avg="13" Hourly_sub_index="15"/>
+<Pollutant_Index id="CO" Min="22" Max="27" Avg="24" Hourly_sub_index="22"/>
+<Pollutant_Index id="OZONE" Min="11" Max="18" Avg="17" Hourly_sub_index="18"/>
+<Air_Quality_Index Value="32" Predominant_Parameter="PM2.5"/>
+</Station>
+<Station id="New Malakpet, Hyderabad - TSPCB" lastupdate="29-12-2026 14:00:00" latitude="17.37206" longitude="78.50864">
+<Pollutant_Index id="PM2.5" Min="NA" Max="NA" Avg="NA" Hourly_sub_index="NA"/>
+<Pollutant_Index id="PM10" Min="NA" Max="NA" Avg="NA" Hourly_sub_index="NA"/>
+<Pollutant_Index id="NO2" Min="11" Max="18" Avg="14" Hourly_sub_index="16"/>
+<Pollutant_Index id="NH3" Min="2" Max="4" Avg="3" Hourly_sub_index="4"/>
+<Pollutant_Index id="SO2" Min="6" Max="16" Avg="10" Hourly_sub_index="13"/>
+<Pollutant_Index id="CO" Min="19" Max="40" Avg="30" Hourly_sub_index="33"/>
+<Pollutant_Index id="OZONE" Min="13" Max="33" Avg="22" Hourly_sub_index="33"/>
+<Air_Quality_Index Value="" Predominant_Parameter=""/>
+</Station>
+</City></State></Country></AqIndex>

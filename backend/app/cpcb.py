@@ -251,7 +251,10 @@ async def load_snapshot() -> dict:
         from .sample import sample_records
 
         return build_snapshot(sample_records(), source="sample")
+    from . import last_hour  # imports this module, so not at the top
+
     probing = asyncio.create_task(probe(key))
+    hourly = asyncio.create_task(last_hour.fetch())  # alongside, so it adds no wait
     try:
         records = await asyncio.wait_for(fetch_records(key), CPCB_DEADLINE)
         if not records:
@@ -285,7 +288,7 @@ async def load_snapshot() -> dict:
             rows += await asyncio.wait_for(fetch_missing(have), 20)
         except Exception as exc:
             log.warning("modelled gap-fill skipped (%s)", describe(exc))
-        return build_snapshot(rows)
+        return last_hour.apply(build_snapshot(rows), await hourly)
     except Exception as exc:  # incl. timeouts: degrade instead of showing nothing
         try:
             detail = await asyncio.wait_for(probing, 16)
@@ -293,6 +296,7 @@ async def load_snapshot() -> dict:
             detail = "test request did not finish"
         reason = "%s; %s" % (describe(exc), detail)
         log.warning("CPCB unavailable (%s); using modelled fallback", reason)
+        hourly.cancel()
     from .modelled import fetch_modelled
 
     return await fetch_modelled(reason)

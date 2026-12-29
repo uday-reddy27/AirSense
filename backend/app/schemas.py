@@ -29,6 +29,8 @@ class City(Category):
     source: Source
     updated: str | None
     pollutants: dict[str, float]
+    last_hour: int | None = None
+    last_hour_at: str | None = None
 
 
 class Station(Category):
@@ -42,6 +44,8 @@ class Station(Category):
     readings: dict[str, float]
     aqi: int | None
     dominant: str | None
+    last_hour: int | None = None
+    last_hour_at: str | None = None
 
 
 class National(Category):
@@ -114,6 +118,8 @@ class Health(BaseModel):
     notice: str | None
     version: str
     openaq_units: dict[str, float]
+    last_hour_stations: int
+    last_hour_error: str | None
 
 
 class ErrorBody(BaseModel):

@@ -99,12 +99,13 @@ export default function Home({ cities, fallbackId, onOpen }) {
         <strong className="home-aqi">{city.aqi ?? "–"}</strong>
         <div>
           <p className="home-band"><i style={{ background: b.color }} />{bandName(b.label, lang)}</p>
+          {city.last_hour != null && <p className="last-hour">24-hour AQI above. Last hour: <b>{city.last_hour}</b> ({bandName(band(city.last_hour).label, lang)})</p>}
           <p lang={lang}>{data.insights ? personalAdvice(data.insights.advice.text, lang) : bandAdvice(b.label, city.advice, lang)}</p>
         </div>
       </div>
       <dl className="facts">
         <div><dt>Nearest station</dt><dd>
-          {station ? <>{station.name.split(",")[0]} <b>{station.aqi}</b><small>{station.distance.toFixed(1)} km away</small></>
+          {station ? <>{station.name.split(",")[0]} <b>{station.aqi}</b><small>{station.distance.toFixed(1)} km away{station.last_hour != null ? `, last hour ${station.last_hour}` : ""}, updated {timeAgo(station.updated)}</small></>
             : estimate ? <>No station reading<small>the figure above is a model estimate</small></>
             : here && data.detail ? <>None within {MAX_STATION_KM} km<small>showing the city average</small></>
             : <>City average<small>{city.station_count} station{city.station_count === 1 ? "" : "s"}</small></>}

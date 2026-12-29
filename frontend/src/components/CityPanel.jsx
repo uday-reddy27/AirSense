@@ -158,6 +158,7 @@ export default function CityPanel({ city, onClose, saved, onToggleSave, comparin
       <div className="panel-hero">
         <Gauge aqi={city.aqi} size={190} />
         <div className="panel-hero-side">
+          {city.last_hour != null && <p className="muted">Last hour<br /><strong>{city.last_hour} ({band(city.last_hour).label})</strong><br /><span className="fineprint">The dial shows the 24-hour AQI.</span></p>}
           {city.dominant && <p className="muted">Main pollutant<br /><strong>{city.dominant}</strong></p>}
         </div>
       </div>
@@ -193,7 +194,7 @@ export default function CityPanel({ city, onClose, saved, onToggleSave, comparin
             return (
               <li key={s.name}>
                 <span className="st-aqi" style={{ background: sb.color, color: s.aqi != null && s.aqi <= 200 ? "#0a0e1a" : "#fff" }}>{s.aqi ?? "–"}</span>
-                <span className="st-name">{s.name.replace(/,\s*[^,]+\s-\s*[^,-]+$/, "")}<small>{s.dominant ? `${s.dominant} · ` : s.aqi == null ? "Not enough data for AQI · " : ""}{timeAgo(s.updated)}</small></span>
+                <span className="st-name">{s.name.replace(/,\s*[^,]+\s-\s*[^,-]+$/, "")}<small>{s.dominant ? `${s.dominant} · ` : s.aqi == null ? "Not enough data for AQI · " : ""}{s.last_hour != null ? `last hour ${s.last_hour} · ` : ""}{timeAgo(s.updated)}</small></span>
               </li>
             );
           })}

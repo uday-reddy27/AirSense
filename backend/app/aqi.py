@@ -3,9 +3,8 @@
 Sub-index breakpoints follow the CPCB National Air Quality Index method.
 Concentrations are in ug/m3, except CO which is in mg/m3.
 
-The live feed reports hourly values, so the result here is an *instant* AQI
-estimate. The official CPCB bulletin averages PM over 24 hours and O3/CO over
-8 hours, so figures can differ slightly from the bulletin.
+The data.gov.in feed reports CPCB's 24-hour figure for each pollutant, so the
+result here is the 24-hour AQI. Latest-hour values come from last_hour.py.
 """
 
 from __future__ import annotations

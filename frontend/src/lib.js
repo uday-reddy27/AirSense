@@ -200,7 +200,7 @@ export async function shareCity(city) {
   wrap(g, bandAdvice(b.label, city.advice || "", lang), 1060).slice(0, 2).forEach((line, i) => g.fillText(line, 70, 508 + i * 40));
   g.fillStyle = "#8b95b0"; g.font = "400 28px system-ui, sans-serif"; g.fillText("AirSense · " + new Date().toLocaleString("en-IN", { dateStyle: "medium", timeStyle: "short" }), 70, 592);
   const url = `${location.origin}/#/${encodeURIComponent(city.state)}/${encodeURIComponent(city.city)}`;
-  const text = `${city.city}: AQI ${city.aqi} (${b.label}) right now`;
+  const text = `${city.city}: AQI ${city.aqi} (${b.label}) on AirSense`;
   const blob = await new Promise((r) => cv.toBlob(r, "image/png"));
   const file = blob && new File([blob], `airsense-${city.city}.png`, { type: "image/png" });
   try {

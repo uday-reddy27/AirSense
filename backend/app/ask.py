@@ -43,7 +43,7 @@ def target_time(question: str, now_ist: datetime) -> datetime | None:
 
 def answer(question: str, city: dict, forecast: list[dict], now_ist: datetime) -> str:
     profile, when = profile_of(question), target_time(question, now_ist)
-    aqi, lead = city.get("aqi"), f"{city['city']} is at AQI {city.get('aqi')} right now"
+    aqi, lead = city.get("aqi"), (f"{city['city']} is at AQI {city.get('aqi')}" + (" (24-hour figure)" if city.get("source") == "cpcb" else ""))
     if when:
         stamp = when.strftime("%Y-%m-%dT%H:00")
         point = next((p for p in forecast if p["t"] == stamp and p["aqi"] is not None), None)
