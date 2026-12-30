@@ -29,11 +29,11 @@ function readHash() {
 }
 
 function useTheme() {
-  const [theme, setTheme] = useState(document.documentElement.dataset.theme || "light");
+  const [theme, setTheme] = useState(document.documentElement.dataset.theme || "dark");
   useEffect(() => {
     document.documentElement.dataset.theme = theme;
     try { localStorage.setItem("airsense-theme", theme); } catch { /* private mode */ }
-    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0f1217" : "#f6f7f9");
+    document.querySelector('meta[name="theme-color"]')?.setAttribute("content", theme === "dark" ? "#0d1117" : "#eef0f2");
   }, [theme]);
   return [theme, () => setTheme((t) => (t === "dark" ? "light" : "dark"))];
 }
@@ -65,9 +65,9 @@ function useSeen() {
 
 function Stat({ label, value, sub, color }) {
   return (
-    <div className="stat">
+    <div className="stat" style={color ? { "--c": color } : undefined}>
       <span className="stat-label">{label}</span>
-      <strong className="stat-value" style={color ? { color: ink(color) } : undefined}>{value}</strong>
+      <strong className="stat-value" >{value}</strong>
       {sub && <span className="stat-sub">{sub}</span>}
     </div>
   );
@@ -193,6 +193,7 @@ export default function App() {
   // Headline figures describe measured cities; modelled estimates only fill in when too few are measured.
   const measured = scored.filter((c) => c.source !== "modelled");
   const pool = measured.length >= 3 ? measured : scored;
+  const over = pool.filter((c) => c.aqi >= prefs.threshold);
   const worst = pool[0];
   const best = pool.length ? pool[pool.length - 1] : null;
   const dist = SCALE.map((s, i) => {
@@ -254,7 +255,7 @@ export default function App() {
           <div className="card india">
             <div className="india-head">
               <div>
-                <h2>{thin ? "Too few stations to rate India" : data ? <>India is <span style={{ color: ink(band(data.national.aqi).color) }}>{band(data.national.aqi).label.toLowerCase()}</span></> : (error ? "Waiting for live data…" : "Checking the air…")}</h2>
+                <h2>{thin ? "Too few stations to rate India" : data ? <>India is <span className="fill" style={{ "--c": band(data.national.aqi).color }}>{band(data.national.aqi).label.toLowerCase()}</span></> : (error ? "Waiting for live data…" : "Checking the air…")}</h2>
                 <p className="muted">{thin ? `Only ${data.national.measured_cities} cities are reporting right now, so there is no national figure. The cards below show what has arrived.` : data ? `Average across ${coverage(data)}. Updated ${timeAgo(measuredAt)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
               </div>
               {loading && !error ? <div className="skeleton round" style={{ width: 132, height: 132 }} /> : !thin && <Gauge aqi={data?.national.aqi} size={132} />}
@@ -268,7 +269,7 @@ export default function App() {
                 {dist.map((d) => d.n > 0 && <i key={d.label} style={{ flex: d.n, background: d.color }} title={`${d.label}: ${d.n}`} />)}
               </div>
               <ul className="legend">
-                {dist.map((d) => (<li key={d.label}><i style={{ background: d.color }} />{d.label}<b>{d.n}</b></li>))}
+                {dist.map((d) => (<li key={d.label} style={{ "--c": d.color }}><i />{d.label}<b>{d.n}</b></li>))}
               </ul>
             </div>
           </div>
@@ -304,6 +305,22 @@ export default function App() {
           </div>
           {!saved.length && <p className="empty-line">Open a city and tap the star to watch it and get alerts.</p>}
           <Alerts saved={saved} onRemove={prefs.toggle} />
+          <div className="levels">
+            <h3>What each level means</h3>
+            <ul>
+              {SCALE.map((b, i) => <li key={b.label} style={{ "--c": b.color }}><span>{b.label}</span><b>{i ? SCALE[i - 1].max + 1 : 0} to {b.max}</b></li>)}
+            </ul>
+          </div>
+          {data && (
+            <div className="over">
+              <h3>{over.length ? `${over.length} ${over.length === 1 ? "city is" : "cities are"} at ${prefs.threshold} or worse now` : `No city is at ${prefs.threshold} or worse right now`}</h3>
+              <ul>
+                {over.slice(0, 8).map((c) => (
+                  <li key={c.id}><button style={{ "--c": band(c.aqi).color }} onClick={() => select(c)}><span>{c.city}</span><b>{c.aqi}</b></button></li>
+                ))}
+              </ul>
+            </div>
+          )}
         </section>
 
         <div {...screen("cities")}><Compare cities={compared} onRemove={toggleCompare} onClear={() => setCompareIds([])} onOpen={select} /></div>

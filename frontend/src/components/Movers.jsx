@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { TrendingDown, TrendingUp } from "lucide-react";
 import { movers } from "../live";
-import { band, ink } from "../lib";
+import { band } from "../lib";
 
 const SPANS = [[1, "1 hour"], [6, "6 hours"], [24, "24 hours"]];
 
@@ -16,7 +16,7 @@ function Column({ title, Icon, rows, empty, onOpen }) {
               <button onClick={() => onOpen(city)}>
                 <span>{city.city}</span>
                 <b className={delta > 0 ? "worse" : "better"}>{delta > 0 ? "+" : "−"}{Math.abs(delta)}</b>
-                <strong style={{ color: ink(band(city.aqi).color) }}>{city.aqi}</strong>
+                <strong style={{ "--c": band(city.aqi).color }}>{city.aqi}</strong>
               </button>
             </li>
           ))}
