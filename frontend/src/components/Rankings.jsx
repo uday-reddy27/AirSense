@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
-import { SCALE, band, cityKey, ink } from "../lib";
+import { SCALE, band, cityKey } from "../lib";
 import Live from "./Live";
 
 const TABS = [["worst", "Most polluted"], ["best", "Cleanest"]];
@@ -63,7 +63,7 @@ export default function Rankings({ cities, selected, onSelect }) {
                   <small>{c.state}{c.dominant ? ` · ${c.dominant}` : ""}{c.source === "modelled" ? " · modelled" : c.source === "openaq" ? " · OpenAQ" : ""}</small>
                 </span>
                 <span className="rank-bar"><i style={{ width: `${Math.min(100, (c.aqi / 500) * 100)}%`, background: b.color }} /></span>
-                <Live value={c.aqi} className="rank-aqi" style={{ color: ink(b.color) }} />
+                <Live value={c.aqi} className="rank-aqi" style={{ background: b.color, color: b.on }} />
               </button>
             </li>
           );

@@ -1,5 +1,5 @@
 import Live from "./Live";
-import { band, ink } from "../lib";
+import { band } from "../lib";
 import { trail } from "../live";
 
 function Spark({ values, color }) {
@@ -27,7 +27,7 @@ export default function Watchlist({ saved, frames, now, selected, onOpen }) {
             return (
               <button key={c.id} className={`saved-chip${selected === c.id ? " on" : ""}`} style={{ "--c": color }} onClick={() => onOpen(c)}>
                 <span className="watch-name">{c.city}</span>
-                <Live value={c.aqi} className="watch-aqi" style={{ color: ink(color) }} />
+                <Live value={c.aqi} className="watch-aqi" style={{ background: color, color: band(c.aqi).on }} />
                 <span className="watch-meta">{label}{delta !== 0 && ` · ${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)}`}</span>
                 <Spark values={values} color={color} />
               </button>

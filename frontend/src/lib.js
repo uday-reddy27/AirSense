@@ -5,12 +5,12 @@ import { bandAdvice, bandName, readLang } from "./i18n";
 export { api };
 
 export const SCALE = [
-  { max: 50, label: "Good", color: "#2fd27a" },
-  { max: 100, label: "Satisfactory", color: "#a6d93f" },
-  { max: 200, label: "Moderate", color: "#f5c518" },
-  { max: 300, label: "Poor", color: "#ff8a1f" },
-  { max: 400, label: "Very Poor", color: "#f0384a" },
-  { max: 500, label: "Severe", color: "#a1264f" },
+  { max: 50, label: "Good", color: "#00e676", on: "#06130b" },
+  { max: 100, label: "Satisfactory", color: "#b2ff00", on: "#0d1400" },
+  { max: 200, label: "Moderate", color: "#ffd600", on: "#171200" },
+  { max: 300, label: "Poor", color: "#ff7a00", on: "#160a00" },
+  { max: 400, label: "Very Poor", color: "#ff2d4b", on: "#12000a" },
+  { max: 500, label: "Severe", color: "#b0003a", on: "#ffffff" },
 ];
 
 export function band(aqi) {

@@ -1,5 +1,5 @@
 import { X, GitCompareArrows } from "lucide-react";
-import { band, ink } from "../lib";
+import { band } from "../lib";
 
 const ROWS = [["PM2.5", 250], ["PM10", 430], ["NO₂", 400], ["SO₂", 380], ["CO", 34], ["O₃", 748]];
 
@@ -20,8 +20,8 @@ export default function Compare({ cities, onRemove, onClear, onOpen }) {
           return (
             <div className="cmp-col head" key={c.id}>
               <button className="cmp-name" onClick={() => onOpen(c)}>{c.city}<small>{c.state}</small></button>
-              <strong className="cmp-aqi" style={{ color: ink(b.color) }}>{c.aqi ?? "–"}</strong>
-              <span className="chip" style={{ background: `${b.color}22`, color: ink(b.color) }}>{b.label}</span>
+              <strong className="cmp-aqi" style={{ background: b.color, color: b.on }}>{c.aqi ?? "–"}</strong>
+              <span className="chip" style={{ background: b.color, color: b.on }}>{b.label}</span>
               <button className="icon-btn sm" onClick={() => onRemove(c.id)} aria-label={`Remove ${c.city} from comparison`}><X size={14} /></button>
             </div>
           );
