@@ -315,7 +315,7 @@ export default function App() {
             <div className="over">
               <h3>{over.length ? `${over.length} ${over.length === 1 ? "city is" : "cities are"} at ${prefs.threshold} or worse now` : `No city is at ${prefs.threshold} or worse right now`}</h3>
               <ul>
-                {over.slice(0, 8).map((c) => (
+                {over.map((c) => (
                   <li key={c.id}><button style={{ "--c": band(c.aqi).color }} onClick={() => select(c)}><span>{c.city}</span><b>{c.aqi}</b></button></li>
                 ))}
               </ul>
