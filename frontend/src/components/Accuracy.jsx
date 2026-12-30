@@ -19,15 +19,15 @@ export default function Accuracy() {
       {data && (
         <>
           <table>
-            <thead><tr><th>Hours ahead</th><th>Raw model</th><th>Adjusted</th><th>“Same as now”</th><th>Checked</th></tr></thead>
+            <thead><tr><th>Hours ahead</th><th>Our forecast</th><th>“Same as now”</th><th>Checked</th></tr></thead>
             <tbody>
               {data.leads.map((r) => (
-                <tr key={r.lead}><td>{r.lead}</td><td>{cell(r.model)}</td><td>{cell(r.adjusted)}</td><td>{cell(r.same_as_now)}</td><td>{r.samples}</td></tr>
+                <tr key={r.lead}><td>{r.lead}</td><td>{cell(r.adjusted)}</td><td>{cell(r.same_as_now)}</td><td>{r.samples}</td></tr>
               ))}
             </tbody>
           </table>
           {data.warnings && <p>Early warnings checked: <strong>{data.warnings.checked}</strong>, came true: <strong>{data.warnings.came_true}</strong>.</p>}
-          <p className="fineprint">Average miss in AQI points against station readings in major cities; smaller is better. A figure appears after {data.min_samples} checks.</p>
+          <p className="fineprint">Forecasts of the station’s 24-hour figure in major cities: average miss in AQI points, smaller is better. The hour-by-hour chart is a model estimate and is not scored here. A figure appears after {data.min_samples} checks.</p>
         </>
       )}
     </details>
