@@ -16,7 +16,7 @@ function Column({ title, Icon, rows, empty, onOpen }) {
               <button onClick={() => onOpen(city)}>
                 <span>{city.city}</span>
                 <b className={delta > 0 ? "worse" : "better"}>{delta > 0 ? "+" : "−"}{Math.abs(delta)}</b>
-                <strong style={{ background: band(city.aqi).color, color: band(city.aqi).on }}>{city.aqi}</strong>
+                <strong style={{ "--c": band(city.aqi).color }}>{city.aqi}</strong>
               </button>
             </li>
           ))}

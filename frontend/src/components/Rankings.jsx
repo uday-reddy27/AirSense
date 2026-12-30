@@ -63,7 +63,7 @@ export default function Rankings({ cities, selected, onSelect }) {
                   <small>{c.state}{c.dominant ? ` · ${c.dominant}` : ""}{c.source === "modelled" ? " · modelled" : c.source === "openaq" ? " · OpenAQ" : ""}</small>
                 </span>
                 <span className="rank-bar"><i style={{ width: `${Math.min(100, (c.aqi / 500) * 100)}%`, background: b.color }} /></span>
-                <Live value={c.aqi} className="rank-aqi" style={{ background: b.color, color: b.on }} />
+                <Live value={c.aqi} className="rank-aqi" style={{ "--c": b.color }} />
               </button>
             </li>
           );

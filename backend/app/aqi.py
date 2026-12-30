@@ -39,12 +39,12 @@ DISPLAY = {"PM2.5": "PM2.5", "PM10": "PM10", "NO2": "NO₂", "SO2": "SO₂", "CO
 MAX_PLAUSIBLE = {"PM2.5": 1500, "PM10": 3000, "NO2": 2000, "SO2": 2000, "CO": 20, "OZONE": 1000, "NH3": 5000}
 
 CATEGORIES = [
-    (50, "Good", "#00e676"),
-    (100, "Satisfactory", "#b2ff00"),
-    (200, "Moderate", "#ffd600"),
-    (300, "Poor", "#ff7a00"),
-    (400, "Very Poor", "#ff2d4b"),
-    (500, "Severe", "#b0003a"),
+    (50, "Good", "#2fd27a"),
+    (100, "Satisfactory", "#a6d93f"),
+    (200, "Moderate", "#f5c518"),
+    (300, "Poor", "#ff8a1f"),
+    (400, "Very Poor", "#f0384a"),
+    (500, "Severe", "#a1264f"),
 ]
 
 ADVICE = {

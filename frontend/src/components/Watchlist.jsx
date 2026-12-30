@@ -27,7 +27,7 @@ export default function Watchlist({ saved, frames, now, selected, onOpen }) {
             return (
               <button key={c.id} className={`saved-chip${selected === c.id ? " on" : ""}`} style={{ "--c": color }} onClick={() => onOpen(c)}>
                 <span className="watch-name">{c.city}</span>
-                <Live value={c.aqi} className="watch-aqi" style={{ background: color, color: band(c.aqi).on }} />
+                <Live value={c.aqi} className="watch-aqi" style={{ "--c": color }} />
                 <span className="watch-meta">{label}{delta !== 0 && ` · ${delta > 0 ? "▲" : "▼"} ${Math.abs(delta)}`}</span>
                 <Spark values={values} color={color} />
               </button>

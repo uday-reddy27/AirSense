@@ -65,7 +65,7 @@ function useSeen() {
 
 function Stat({ label, value, sub, color }) {
   return (
-    <div className="stat" style={color ? { background: color, color: SCALE.find((s) => s.color === color)?.on } : undefined}>
+    <div className="stat" style={color ? { "--c": color } : undefined}>
       <span className="stat-label">{label}</span>
       <strong className="stat-value" >{value}</strong>
       {sub && <span className="stat-sub">{sub}</span>}
@@ -255,7 +255,7 @@ export default function App() {
           <div className="card india">
             <div className="india-head">
               <div>
-                <h2>{thin ? "Too few stations to rate India" : data ? <>India is <span className="fill" style={{ background: band(data.national.aqi).color, color: band(data.national.aqi).on }}>{band(data.national.aqi).label.toLowerCase()}</span></> : (error ? "Waiting for live data…" : "Checking the air…")}</h2>
+                <h2>{thin ? "Too few stations to rate India" : data ? <>India is <span className="fill" style={{ "--c": band(data.national.aqi).color }}>{band(data.national.aqi).label.toLowerCase()}</span></> : (error ? "Waiting for live data…" : "Checking the air…")}</h2>
                 <p className="muted">{thin ? `Only ${data.national.measured_cities} cities are reporting right now, so there is no national figure. The cards below show what has arrived.` : data ? `Average across ${coverage(data)}. Updated ${timeAgo(measuredAt)}.` : (error ? `${error} Retrying automatically.` : "Loading live readings from CPCB.")}</p>
               </div>
               {loading && !error ? <div className="skeleton round" style={{ width: 132, height: 132 }} /> : !thin && <Gauge aqi={data?.national.aqi} size={132} />}
@@ -269,7 +269,7 @@ export default function App() {
                 {dist.map((d) => d.n > 0 && <i key={d.label} style={{ flex: d.n, background: d.color }} title={`${d.label}: ${d.n}`} />)}
               </div>
               <ul className="legend">
-                {dist.map((d) => (<li key={d.label} style={{ background: d.color, color: d.on }}>{d.label}<b>{d.n}</b></li>))}
+                {dist.map((d) => (<li key={d.label} style={{ "--c": d.color }}><i />{d.label}<b>{d.n}</b></li>))}
               </ul>
             </div>
           </div>
@@ -308,7 +308,7 @@ export default function App() {
           <div className="levels">
             <h3>What each level means</h3>
             <ul>
-              {SCALE.map((b, i) => <li key={b.label} style={{ background: b.color, color: b.on }}><span>{b.label}</span><b>{i ? SCALE[i - 1].max + 1 : 0} to {b.max}</b></li>)}
+              {SCALE.map((b, i) => <li key={b.label} style={{ "--c": b.color }}><span>{b.label}</span><b>{i ? SCALE[i - 1].max + 1 : 0} to {b.max}</b></li>)}
             </ul>
           </div>
           {data && (
@@ -316,7 +316,7 @@ export default function App() {
               <h3>{over.length ? `${over.length} ${over.length === 1 ? "city is" : "cities are"} at ${prefs.threshold} or worse now` : `No city is at ${prefs.threshold} or worse right now`}</h3>
               <ul>
                 {over.slice(0, 8).map((c) => (
-                  <li key={c.id}><button style={{ background: band(c.aqi).color, color: band(c.aqi).on }} onClick={() => select(c)}><span>{c.city}</span><b>{c.aqi}</b></button></li>
+                  <li key={c.id}><button style={{ "--c": band(c.aqi).color }} onClick={() => select(c)}><span>{c.city}</span><b>{c.aqi}</b></button></li>
                 ))}
               </ul>
             </div>

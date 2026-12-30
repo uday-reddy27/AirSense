@@ -98,7 +98,7 @@ export default function Home({ cities, fallbackId, onOpen }) {
       <div className="home-now">
         <strong className="home-aqi">{city.aqi ?? "–"}</strong>
         <div>
-          <p className="home-band" style={{ background: b.color, color: b.on }}>{bandName(b.label, lang)}</p>
+          <p className="home-band" style={{ "--c": b.color }}>{bandName(b.label, lang)}</p>
           {city.last_hour != null && <p className="last-hour">24-hour AQI above. Last hour: <b>{city.last_hour}</b> ({bandName(band(city.last_hour).label, lang)})</p>}
           <p lang={lang}>{data.insights ? personalAdvice(data.insights.advice.text, lang) : bandAdvice(b.label, city.advice, lang)}</p>
         </div>
