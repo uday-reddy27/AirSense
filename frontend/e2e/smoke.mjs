@@ -57,7 +57,7 @@ try {
   await page.locator(".map").scrollIntoViewIfNeeded();
   await page.waitForSelector(`.map[data-cities="${CITIES.length}"]`, { timeout: 10000 }); // one marker per city
   await page.evaluate(() => scrollTo(0, 0));
-  if (SHOTS) await page.waitForTimeout(900); await page.screenshot({ path: "../docs/screenshot-desktop.png" });
+  if (SHOTS) { await page.waitForTimeout(900); await page.screenshot({ path: "../docs/screenshot-desktop.png" }); }
 
   // search palette: first keystroke must land
   await page.keyboard.press("Control+k");
