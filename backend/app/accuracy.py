@@ -48,9 +48,9 @@ def fresh_station_cities(cities: list[dict], now: datetime) -> list[dict]:
 
 def predictions(data: dict, city: dict, start: datetime) -> list[tuple]:
     """Rows (city, made, lead, target, station_now, model, adjusted) for one city."""
-    adjusted = forecast.calibrate(data, city, _point_time(start))
+    adjusted = forecast.station_outlook(data, city, _point_time(start))
     raw = {p["t"]: p["aqi"] for p in data["series"]}
-    adj = {p["t"]: p["aqi"] for p in adjusted["series"]}
+    adj = {p["t"]: p["aqi"] for p in adjusted}
     rows = []
     for lead in LEADS:
         target = start + timedelta(hours=lead)
@@ -70,7 +70,7 @@ async def update(cities: list[dict], now: datetime | None = None) -> int:
     now = now or datetime.now(timezone.utc)
     current = fresh_station_cities(cities, now)
     oldest = _bucket(now - FRESH - timedelta(hours=1))
-    done = set(await db.run(lambda cur: cur.all("SELECT DISTINCT city_id, made FROM forecast_log WHERE made>=?", (oldest,))))
+    done = set(await db.run(lambda cur: cur.all("SELECT DISTINCT city_id, made FROM forecast_log_v2 WHERE made>=?", (oldest,))))
     rows: list[tuple] = []
     for c in current:
         start = reading_hour(c)
@@ -83,10 +83,10 @@ async def update(cities: list[dict], now: datetime | None = None) -> int:
 
     def write(cur: db.Cursor) -> int:
         for c in current:
-            cur.run("UPDATE forecast_log SET actual=? WHERE city_id=? AND target=?", (c["aqi"], c["id"], _bucket(reading_hour(c))))
-        cur.many("INSERT INTO forecast_log (city_id, made, lead, target, station_now, model, adjusted) VALUES (?,?,?,?,?,?,?) "
+            cur.run("UPDATE forecast_log_v2 SET actual=? WHERE city_id=? AND target=?", (c["aqi"], c["id"], _bucket(reading_hour(c))))
+        cur.many("INSERT INTO forecast_log_v2 (city_id, made, lead, target, station_now, model, adjusted) VALUES (?,?,?,?,?,?,?) "
                  "ON CONFLICT (city_id, made, lead) DO NOTHING", rows)
-        cur.run("DELETE FROM forecast_log WHERE made < ?", (_bucket(now - timedelta(days=KEEP_DAYS)),))
+        cur.run("DELETE FROM forecast_log_v2 WHERE made < ?", (_bucket(now - timedelta(days=KEEP_DAYS)),))
         return len(rows)
 
     return await db.run(write)
@@ -96,7 +96,7 @@ async def report() -> dict:
     """Mean absolute error per lead time, all three methods on the same rows."""
     found = await db.run(lambda cur: cur.all(
         "SELECT lead, COUNT(*), AVG(ABS(model - actual)), AVG(ABS(adjusted - actual)), AVG(ABS(station_now - actual)) "
-        "FROM forecast_log WHERE actual IS NOT NULL GROUP BY lead ORDER BY lead"))
+        "FROM forecast_log_v2 WHERE actual IS NOT NULL GROUP BY lead ORDER BY lead"))
     by_lead = {r[0]: r[1:] for r in found}
     out = []
     for lead in LEADS:

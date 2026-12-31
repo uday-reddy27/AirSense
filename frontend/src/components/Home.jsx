@@ -18,7 +18,7 @@ function HourStrip({ hours }) {
   const best = hours.reduce((a, b) => (b.aqi < a.aqi ? b : a));
   return (
     <figure className="strip">
-      <figcaption>Next 24 hours. Cleanest around <strong>{hour(best.t)}</strong> (AQI {best.aqi}).</figcaption>
+      <figcaption>Next 24 hours, hour-by-hour model estimate. Cleanest around <strong>{hour(best.t)}</strong> (AQI {best.aqi}).</figcaption>
       <div className="strip-bars" role="img" aria-label={`Forecast for the next ${hours.length} hours, lowest AQI ${best.aqi} around ${hour(best.t)}`}>
         {hours.map((h) => <i key={h.t} className={h === best ? "best" : ""} style={{ height: `${Math.max(8, (h.aqi / top) * 100)}%`, background: band(h.aqi).color }} title={`${hour(h.t)}: AQI ${h.aqi}`} />)}
       </div>

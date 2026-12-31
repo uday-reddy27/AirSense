@@ -105,3 +105,35 @@ def calibrate(data: dict, city: dict, now_ist: str) -> dict:
         "series": out,
         "peak": {**peak, **category(peak["aqi"])} if peak else None,
     }
+
+
+DAMPING = 0.5  # share of the model's expected change that is applied; not yet tuned on real data
+
+
+def _day_mean(series: list[dict], i: int) -> float | None:
+    """Average of the modelled values in the 24 hours ending at series[i]."""
+    values = [p["aqi"] for p in series[max(0, i - 23): i + 1] if p["aqi"] is not None]
+    return sum(values) / len(values) if len(values) >= 12 else None
+
+
+def station_outlook(data: dict, city: dict, now_ist: str) -> list[dict]:
+    """Forecast of the station's own 24-hour figure: the current reading, moved by
+    how much the model's 24-hour average is expected to change. Unlike
+    calibrate(), this is comparable with what CPCB will publish later."""
+    series = data["series"]
+    try:  # start from the hour the reading was taken
+        now_ist = min(now_ist, datetime.fromisoformat(city["updated"]).astimezone(IST).strftime("%Y-%m-%dT%H:00"))
+    except (KeyError, TypeError, ValueError):
+        pass
+    start = next((i for i in range(len(series) - 1, -1, -1) if series[i]["t"] <= now_ist and series[i]["aqi"] is not None), None)
+    if start is None or city.get("aqi") is None or city.get("source") not in ("cpcb", "openaq"):
+        return []
+    base = _day_mean(series, start)
+    if not base:
+        return []
+    out = []
+    for i in range(start, len(series)):
+        mean = _day_mean(series, i)
+        if series[i]["aqi"] is not None and mean is not None:
+            out.append({"t": series[i]["t"], "aqi": min(500, max(0, round(city["aqi"] * (1 + DAMPING * (mean / base - 1)))))})
+    return out
