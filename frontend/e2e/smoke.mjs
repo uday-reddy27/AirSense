@@ -194,6 +194,23 @@ try {
   assert.equal(await phone.evaluate(() => document.documentElement.scrollWidth - innerWidth), 0, "no sideways scroll");
   await phone.close();
 
+  // information pages: footer link, header link, unknown address, and back to the dashboard
+  await page.locator(".foot").getByRole("link", { name: "Privacy" }).click();
+  await page.getByRole("heading", { level: 1, name: "Privacy" }).waitFor();
+  assert.ok(await page.locator("#main").isHidden(), "dashboard is hidden behind a page");
+  await page.getByRole("button", { name: "Delete my data" }).click();
+  await page.getByRole("button", { name: "Keep my data" }).click();
+  for (const [hash, title] of [["about", "About"], ["faq", "FAQ"], ["terms", "Terms"], ["contact", "Contact"], ["nope", "Page not found"]]) {
+    await page.goto(`${BASE}/#/${hash}`);
+    await page.getByRole("heading", { level: 1, name: title }).waitFor();
+  }
+  await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "Alerts" }).click();
+  await page.locator("#alerts").waitFor();
+  await page.goto(`${BASE}/privacy`);
+  await page.getByRole("heading", { level: 1, name: "Privacy" }).waitFor();
+  await page.getByRole("link", { name: "AirSense home" }).click();
+  await page.locator("#alerts").waitFor();
+
   // theme toggle
   await page.getByRole("button", { name: /Switch to light theme|Switch to dark theme/ }).click();
   assert.deepEqual(errors, [], "no uncaught page errors");

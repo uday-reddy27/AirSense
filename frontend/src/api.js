@@ -74,7 +74,7 @@ export const api = {
   forecast: (c, signal) => getJson(`/api/forecast?${q(c)}`, { signal, retries: 1 }),
   history: (c, signal) => getJson(`/api/history?${q(c)}`, { signal, retries: 1 }),
   lookup: (name, signal) => getJson(`/api/lookup?q=${encodeURIComponent(name)}`, { signal, retries: 0 }),
-  nearest: (lat, lon, signal) => getJson(`/api/nearest?lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}`, { signal, retries: 0 }),
+  nearest: (lat, lon, signal) => getJson(`/api/nearest?lat=${lat.toFixed(2)}&lon=${lon.toFixed(2)}`, { signal, retries: 0 }),
   insights: (c, profile, signal) => getJson(`/api/insights?${q(c)}&profile=${profile}`, { signal, retries: 1 }),
   replay: (signal) => getJson("/api/replay?hours=24", { signal, retries: 1 }),
   accuracy: (signal) => getJson("/api/accuracy", { signal, retries: 1, timeout: 30000 }),
@@ -89,5 +89,6 @@ export const api = {
   testPush: (subscription) => postJson("/api/push/test", { subscription }),
   watchSafe: (subscription, city, max_aqi) => postJson("/api/push/safe", { subscription, city, max_aqi }),
   unsubscribe: (endpoint) => postJson("/api/push/unsubscribe", { endpoint }),
+  forget: (endpoint) => postJson("/api/push/forget", { endpoint }),
   health: (signal) => getJson("/api/health", { signal, retries: 0 }),
 };

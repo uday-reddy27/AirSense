@@ -101,6 +101,16 @@ async def unsubscribe(endpoint: str) -> None:
     await db.run(lambda cur: cur.run("DELETE FROM push_subs WHERE endpoint=?", (endpoint,)))
 
 
+async def forget(endpoint: str) -> None:
+    """Delete everything stored about one device: alerts, one-time watches,
+    warning records and quiet hours."""
+    def write(cur: db.Cursor) -> None:
+        for table in ("push_subs", "safe_watch", "warnings", "quiet"):
+            cur.run(f"DELETE FROM {table} WHERE endpoint=?", (endpoint,))
+
+    await db.run(write)
+
+
 def newly_above(cities: list[str], threshold: int, above: set[str], aqi: dict[str, int]) -> tuple[list[str], set[str]]:
     """Cities that just crossed the threshold, and the set now above it."""
     now = {c for c in cities if aqi.get(c, -1) >= threshold} | {c for c in above if c not in aqi and c in cities}

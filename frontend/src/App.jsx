@@ -18,10 +18,13 @@ import ErrorBoundary from "./components/ErrorBoundary";
 import StatusBar from "./components/StatusBar";
 import Watchlist from "./components/Watchlist";
 import Movers from "./components/Movers";
+import Footer from "./components/Footer";
+import { PAGES, readPage } from "./site";
 import { changedCount } from "./live";
 import { SCALE, api, band, cityKey, crossings, ink, notify, timeAgo, usePrefs, useFrames, useSnapshot } from "./lib";
 
 const LiveMap = lazy(() => import("./components/LiveMap"));
+const Page = lazy(() => import("./components/Pages"));
 
 function readHash() {
   const m = decodeURIComponent(location.hash).match(/^#\/(.+?)\/(.+)$/);
@@ -84,7 +87,19 @@ export default function App() {
   // Which screen a phone is showing. Wider screens show every section.
   const [view, setView] = useState("home");
   const [mapRef, mapSeen] = useSeen();
-  const showView = useCallback((v) => { setView(v); window.scrollTo(0, 0); }, []);
+  // An information page (About, Privacy...) replaces the dashboard, which stays mounted but hidden.
+  const [page, setPage] = useState(readPage);
+  const leavePage = useCallback(() => {
+    if (!readPage()) return;
+    history.pushState("", document.title, "/" + location.search);
+    setPage(null);
+  }, []);
+  const showView = useCallback((v) => { leavePage(); setView(v); window.scrollTo(0, 0); }, [leavePage]);
+  const goTo = (id) => { showView("home"); setTimeout(() => document.getElementById(id)?.scrollIntoView({ behavior: "smooth" }), 50); };
+  useEffect(() => {
+    document.title = page ? `${PAGES[page] || "Page not found"} · AirSense` : "AirSense · Live air quality across India";
+    if (page) window.scrollTo(0, 0);
+  }, [page]);
   const screen = (name) => ({ "data-screen": name, "data-active": view === name });
   const [, force] = useState(0);
   const prefs = usePrefs();
@@ -99,7 +114,7 @@ export default function App() {
   useEffect(() => { const id = setInterval(() => force((n) => n + 1), 30000); return () => clearInterval(id); }, []);
 
   useEffect(() => {
-    const onHash = () => setSelKey(readHash());
+    const onHash = () => { setSelKey(readHash()); setPage(readPage()); };
     window.addEventListener("hashchange", onHash);
     const onKey = (e) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") { e.preventDefault(); setSearchOpen(true); }
@@ -179,7 +194,7 @@ export default function App() {
   const askPermission = async () => { if ("Notification" in window) setPerm(await Notification.requestPermission()); };
   const saved = useMemo(() => prefs.favs.map((id) => allCities.find((c) => c.id === id)).filter(Boolean), [prefs.favs, allCities]);
 
-  const close = useCallback(() => { history.pushState("", document.title, location.pathname + location.search); setSelKey(null); }, []);
+  const close = useCallback(() => { history.pushState("", document.title, (readPage() ? "/" : location.pathname) + location.search); setSelKey(null); setPage(null); }, []);
 
   // CPCB sometimes publishes only a handful of cities; an average of those says nothing about India.
   const thin = data?.source === "cpcb" && data.national.measured_cities < THIN_COVERAGE;
@@ -202,8 +217,8 @@ export default function App() {
   });
 
   return (
-    <div className="app">
-      <a className="skip" href="#main">Skip to content</a>
+    <div className="app" data-view={page ? "page" : view}>
+      <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById(page ? "page" : "main")?.focus(); }}>Skip to content</a>
       <header className="top">
         <a className="brand" aria-label="AirSense home" href="#/" onClick={() => { close(); showView("home"); }}>
           <Logo />
@@ -214,6 +229,12 @@ export default function App() {
           <span>Search any city</span>
           <kbd aria-hidden>⌘K</kbd>
         </button>
+        <nav className="top-nav" aria-label="Main">
+          <button onClick={() => goTo("map")}>Map</button>
+          <button onClick={() => goTo("alerts")}>Alerts</button>
+          <a href="#/about" aria-current={page === "about" ? "page" : undefined}>About</a>
+          <a href="#/contact" aria-current={page === "contact" ? "page" : undefined}>Contact</a>
+        </nav>
         <div className="top-right">
           <button className="icon-btn" onClick={nearMe} disabled={locating} aria-label="Show the city nearest to me" title="Near me"><LocateFixed size={18} className={locating ? "spin" : ""} /></button>
           <button className="icon-btn" onClick={toggleTheme} aria-label={`Switch to ${theme === "dark" ? "light" : "dark"} theme`}>
@@ -222,6 +243,8 @@ export default function App() {
         </div>
       </header>
 
+      {!page && (
+        <>
       {data?.source === "sample" && (
         <div className="banner" role="status">
           <AlertTriangle size={16} aria-hidden />
@@ -247,7 +270,12 @@ export default function App() {
 
       <StatusBar state={connection} readingAt={measuredAt} changed={changed} checking={checking} onRefresh={refresh} />
 
-      <main id="main">
+        </>
+      )}
+
+      {page && <Suspense fallback={<div className="card skeleton" style={{ minHeight: 420 }} />}><Page name={page} /></Suspense>}
+
+      <main id="main" tabIndex={-1} hidden={!!page}>
         {view !== "home" && <h1 className="sr-only">AirSense: live air quality in India</h1>}
         <section className="hero" {...screen("home")}>
           {data ? <Home cities={allCities} fallbackId={prefs.favs[0]} onOpen={select} /> : <div className="card skeleton" style={{ minHeight: 420 }} />}
@@ -275,7 +303,7 @@ export default function App() {
           </div>
         </section>
 
-        <section className="workspace">
+        <section className="workspace" id="map">
           <div className="map-card card" ref={mapRef} {...screen("map")}>
             <ErrorBoundary inline label="The map could not be shown.">
               <Suspense fallback={<div className="skeleton fill" />}>
@@ -291,7 +319,7 @@ export default function App() {
           {data && <Movers cities={cities} frames={frames} now={dataTime} onOpen={select} />}
         </div>
 
-        <section className="card alerts-block" aria-label="Alerts" {...screen("alerts")}>
+        <section className="card alerts-block" id="alerts" aria-label="Alerts" {...screen("alerts")}>
           <h2>Alerts</h2>
           <div className="saved-alert">
             <label>Alert at AQI
@@ -337,15 +365,9 @@ export default function App() {
         </ErrorBoundary>
       )}
 
-      <footer className="foot" {...screen("ask")}>
-        <p>
-          Readings: <a href="https://www.data.gov.in/resource/real-time-air-quality-index-various-locations" target="_blank" rel="noreferrer">CPCB via data.gov.in</a> (Government Open Data License – India), plus <a href="https://openaq.org" target="_blank" rel="noreferrer">OpenAQ</a> stations where CPCB has none.
-          Forecast: <a href="https://open-meteo.com/en/docs/air-quality-api" target="_blank" rel="noreferrer">Open-Meteo</a> CAMS model. Map © OpenStreetMap contributors. Dashed map squares are modelled estimates for cities with no current CPCB feed.{data?.ignored_readings ? ` ${data.ignored_readings} readings outside plausible ranges (likely unit or sensor errors) were ignored.` : ""}
-        </p>
-        <p>AQI from CPCB stations is a 24-hour figure on India's National AQI scale, and a city shows the average of its stations.{cities.some((c) => c.last_hour != null) && " “Last hour” is AirSense's own calculation from CPCB's hourly values, not an official AQI."} Other sites may use a different scale or source. Not for medical or emergency decisions.</p>
-      </footer>
+      <Footer ignored={data?.ignored_readings} lastHour={cities.some((c) => c.last_hour != null)} />
 
-      <TabBar view={view} onView={showView} saved={saved.length} />
+      <TabBar view={page ? null : view} onView={showView} saved={saved.length} />
       <Toasts items={toasts} onDismiss={dismissToast} />
       <Search open={searchOpen} onClose={() => setSearchOpen(false)} cities={cities} onPick={select} onFound={(c) => { addExtra(c); select(c); }} />
     </div>

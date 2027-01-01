@@ -279,6 +279,20 @@ export async function currentEndpoint() {
   return sub?.endpoint || null;
 }
 
+/** Removes what this site keeps about this browser: server alert rows, the push
+ * subscription and saved settings. The server goes first, so a failure leaves
+ * the endpoint in place and the button can be tried again. */
+export async function forgetMe() {
+  const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager?.getSubscription();
+  if (sub) {
+    await api.forget(sub.endpoint);
+    await sub.unsubscribe();
+  }
+  try {
+    Object.keys(localStorage).filter((k) => k.startsWith("airsense-")).forEach((k) => localStorage.removeItem(k));
+  } catch { /* private mode */ }
+}
+
 /** Stops saved-city alerts. The browser subscription stays for one-time alerts. */
 export async function disablePush() {
   const sub = await (await navigator.serviceWorker?.getRegistration())?.pushManager.getSubscription();
