@@ -365,7 +365,7 @@ export default function App() {
         </ErrorBoundary>
       )}
 
-      <Footer ignored={data?.ignored_readings} lastHour={cities.some((c) => c.last_hour != null)} />
+      <Footer />
 
       <TabBar view={page ? null : view} onView={showView} saved={saved.length} />
       <Toasts items={toasts} onDismiss={dismissToast} />

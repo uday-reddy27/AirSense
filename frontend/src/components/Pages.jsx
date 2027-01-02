@@ -16,9 +16,10 @@ function About() {
         <li><strong>Readings:</strong> monitoring stations of the Central Pollution Control Board (CPCB), through data.gov.in.</li>
         <li><strong>Gaps:</strong> OpenAQ stations where CPCB has none. Dashed map squares are model estimates, not measurements.</li>
         <li><strong>Forecast:</strong> the Open-Meteo air quality model (CAMS), adjusted to the latest station reading. It is an estimate.</li>
+        <li><strong>Licences:</strong> CPCB data is under the Government Open Data License – India. Map data is © OpenStreetMap contributors.</li>
       </ul>
       <h2>How to read the number</h2>
-      <p>The AQI from CPCB is based on the last 24 hours, on India's National AQI scale. A city shows the average of its stations.</p>
+      <p>The AQI from CPCB is based on the last 24 hours, on India's National AQI scale. A city shows the average of its stations. Where “Last hour” appears, it is AirSense's own calculation from CPCB's hourly values, not an official AQI. Other sites may use a different scale or source. Do not use these numbers for medical or emergency decisions.</p>
       <table>
         <thead><tr><th>Level</th><th>AQI</th></tr></thead>
         <tbody>
