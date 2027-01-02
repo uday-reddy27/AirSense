@@ -1,0 +1,5 @@
+Contact: https://github.com/uday-reddy27/AirSense/security/advisories/new
+Policy: https://github.com/uday-reddy27/AirSense/security/policy
+Preferred-Languages: en
+Canonical: https://airsense-98y6.onrender.com/.well-known/security.txt
+Expires: 2028-01-01T00:00:00Z

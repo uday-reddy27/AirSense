@@ -266,4 +266,10 @@ def build_router(view, find_city, snapshot_value, client_ip) -> APIRouter:
         await notify.unsubscribe(body.endpoint)
         return {"ok": True}
 
+    @router.post("/push/forget")
+    async def push_forget(body: UnsubscribeBody):
+        """The "delete my data" button: removes every row held for this device."""
+        await notify.forget(body.endpoint)
+        return {"ok": True}
+
     return router

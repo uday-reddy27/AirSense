@@ -16,6 +16,8 @@ from .aqi import DISPLAY, MAX_PLAUSIBLE, canonical, category, compute_aqi, conce
 
 RESOURCE_URL = "https://api.data.gov.in/resource/3b01bcb8-0b14-4abf-b6f2-c1bfd384ba69"
 IST = timezone(timedelta(hours=5, minutes=30))
+from .cache import redact
+
 log = logging.getLogger("airsense")
 CPCB_DEADLINE = float(os.getenv("CPCB_DEADLINE", "45"))  # seconds before falling back
 PAGE = 1000
@@ -240,7 +242,7 @@ def describe(exc: BaseException) -> str:
         return "API key rejected, HTTP %d" % code if code in (401, 403) else "HTTP %d" % code
     if isinstance(exc, asyncio.TimeoutError):
         return "no complete response within %ds" % CPCB_DEADLINE
-    return type(exc).__name__ + (": " + str(exc) if str(exc) else "")
+    return type(exc).__name__ + (": " + redact(exc) if str(exc) else "")
 
 
 async def load_snapshot() -> dict:

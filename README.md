@@ -110,6 +110,12 @@ Interactive documentation is at [`/api/docs`](https://airsense-98y6.onrender.com
 
 The `Dockerfile` serves the API and the built UI from one process. On Render choose *New → Blueprint*, pick this repository and fill in the variables. The `Keep alive` GitHub Action pings the site so the free service sleeps less.
 
+## Site pages and privacy
+
+About, FAQ, Privacy, Terms and Contact live at `#/about`, `#/faq`, `#/privacy`, `#/terms` and `#/contact`, and live data status at `#/status`. Security reports: [SECURITY.md](SECURITY.md). Changes: [CHANGELOG.md](CHANGELOG.md). What data is held, for how long, and where to edit each page is in [docs/SITE-GUIDE.md](docs/SITE-GUIDE.md).
+
 ## Data and licences
 
 CPCB data via data.gov.in under the [Government Open Data License – India](https://www.data.gov.in/government-open-data-license-india). Forecast by [Open-Meteo](https://open-meteo.com) (free for non-commercial use). Map © OpenStreetMap contributors.
+
+The AirSense code is under the [MIT License](LICENSE). The data keeps the licences of its providers.
