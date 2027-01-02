@@ -22,7 +22,7 @@ export default function Footer() {
           Data: <Out href="https://www.data.gov.in/resource/real-time-air-quality-index-various-locations">CPCB via data.gov.in</Out> · <Out href="https://openaq.org">OpenAQ</Out> · <Out href="https://open-meteo.com/en/docs/air-quality-api">Open-Meteo</Out>
         </p>
         <Links ids={["terms", "privacy"]} label="Legal" className="foot-legal" />
-        <p className="foot-copy">© 2027 {SITE.owner}</p>
+        <p className="foot-copy">© 2027 AirSense</p>
       </div>
     </footer>
   );

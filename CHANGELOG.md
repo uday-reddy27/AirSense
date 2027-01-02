@@ -3,7 +3,7 @@
 ## Unreleased
 
 ### Changed
-- Simpler footer: logo, links and GitHub on one line, then data credits, legal links and owner. The longer notes moved to the About page.
+- Simpler footer: logo, links and GitHub on one line, then data credits, legal links and the AirSense name. The longer notes moved to the About page.
 
 ## 2 January 2027, header and footer
 
