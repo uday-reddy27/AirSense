@@ -6,7 +6,7 @@ export const SITE = {
   // Put a public address here (a new one made for AirSense) and the Contact
   // and Privacy pages will show it. Empty means GitHub only.
   email: "",
-  updated: "1 January 2027",
+  updated: "2 January 2027",
 };
 
 export const PAGES = { about: "About", faq: "FAQ", privacy: "Privacy", terms: "Terms", contact: "Contact", status: "Status" };

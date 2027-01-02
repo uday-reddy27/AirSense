@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2 January 2027
 
 ### Added
 - About, FAQ, Privacy, Terms, Contact, Status and "page not found" screens
