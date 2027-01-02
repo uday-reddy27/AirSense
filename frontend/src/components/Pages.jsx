@@ -1,7 +1,7 @@
 // About, FAQ, Privacy, Terms, Contact and "page not found".
 // Privacy describes what the code does: change it whenever data handling changes.
-import { useState } from "react";
-import { forgetMe, SCALE } from "../lib";
+import { useEffect, useState } from "react";
+import { api, forgetMe, SCALE } from "../lib";
 import { PAGES, SITE } from "../site";
 
 const Out = ({ href, children }) => <a href={href} target="_blank" rel="noreferrer">{children}</a>;
@@ -84,21 +84,22 @@ function Privacy() {
         <li><strong>Error reports:</strong> if a screen crashes, the error text and page address.</li>
         <li><strong>IP address:</strong> used to limit abuse.</li>
       </ul>
-      <p>Our hosting provider keeps request logs, which can include your IP address and the text above.</p>
+      <p>Our server log records your IP address and which part of the site was requested, but not your location, searches or questions. Our hosting provider handles the traffic and may keep its own records.</p>
       <h2>If you turn on alerts</h2>
       <p>The database stores your browser's push address and keys, the cities and levels you chose, quiet hours, one-time “safe now” requests and a record of early warnings sent to you. Notifications travel through your browser maker's push service (for example Google, Mozilla, Apple or Microsoft).</p>
       <table>
         <thead><tr><th>What</th><th>How long it is kept</th></tr></thead>
         <tbody>
-          <tr><td>City alerts and quiet hours</td><td>Until you turn them off or delete them</td></tr>
+          <tr><td>City alerts</td><td>Until you turn them off or delete your data, or your browser stops accepting them</td></tr>
+          <tr><td>Quiet hours</td><td>Until you switch them off, turn off city alerts with no one-time alert waiting, or delete your data</td></tr>
           <tr><td>One-time “safe now” request</td><td>Until sent or cancelled, otherwise removed after 48 hours</td></tr>
-          <tr><td>Early warning record</td><td>60 days</td></tr>
+          <tr><td>Early warning record</td><td>60 days, or until you delete your data</td></tr>
         </tbody>
       </table>
       <h2>Other services involved</h2>
       <p>Render hosts the site and Neon hosts the database. Map pictures load directly from OpenStreetMap, which therefore sees your IP address (<Out href="https://osmfoundation.org/wiki/Privacy_Policy">their policy</Out>). We do not sell your data.</p>
       <h2>Your choices</h2>
-      <p>You can use the site without sharing location or turning on alerts. The button below deletes what is held for this browser. Request logs are not removed by it. If you already cleared your browser data, we can no longer match the alert records to you from here.</p>
+      <p>You can use the site without sharing location or turning on alerts. The button below deletes what is held for this browser. Server and host logs are not removed by it. If you allowed location, that permission stays until you remove it in your browser, and your city will be found again. If you already cleared your browser data, we can no longer match the alert records to you from here.</p>
       <DeleteData />
       <h2>Questions or complaints</h2>
       <p>{SITE.email ? <>Write to <Mail />.</> : <>Use the <a href="#/contact">Contact page</a>.</>} If this policy changes, the date on this page changes too.</p>
@@ -133,8 +134,36 @@ function Contact() {
       {SITE.email && <p>Email: <Mail /></p>}
       <p><Out href={SITE.issues}>Open a request on GitHub</Out> (needs a free GitHub account).</p>
       <p><strong>GitHub requests are public.</strong> Do not include your address, phone number or other personal details.</p>
+      <h2>Reporting a security problem</h2>
+      <p>Please do not post the details publicly. See the <Out href={`${SITE.repo}/security/policy`}>security policy</Out>.</p>
       <h2>Reporting a wrong reading</h2>
       <p>Tell us the city, the number you saw, the time, and what you compared it with.</p>
+    </>
+  );
+}
+
+const ago = (s) => (s == null ? "not available" : s < 90 ? "just now" : s < 5400 ? `${Math.round(s / 60)} minutes ago` : `${Math.round(s / 3600)} hours ago`);
+const SOURCES = { cpcb: "Live CPCB readings", modelled: "CPCB is unreachable, showing model estimates", sample: "Sample data, not real readings" };
+
+function Status() {
+  const [h, setH] = useState(null);
+  const [failed, setFailed] = useState(false);
+  useEffect(() => { api.health().then(setH).catch(() => setFailed(true)); }, []);
+  if (failed) return <p role="status">The server did not answer. It may be starting up, so try again in a minute.</p>;
+  if (!h) return <p role="status">Checking…</p>;
+  const rows = [
+    ["Data source", SOURCES[h.source] || "Still loading"],
+    ["Newest CPCB reading", ago(h.reading_age_s)],
+    ["Server last fetched data", ago(h.snapshot_age_s)],
+    ["Extra OpenAQ stations", h.openaq ? "On" : "Off"],
+    ["“Last hour” figures", h.last_hour_error ? "Unavailable: CPCB's hourly feed cannot be reached" : "Available"],
+    ["Latest problem", h.last_error ? "The last data refresh failed, so older readings may be shown" : "None reported"],
+    ["Version", h.version],
+  ];
+  return (
+    <>
+      <p>What the site is working with right now.</p>
+      <table><tbody>{rows.map(([k, v]) => <tr key={k}><th scope="row">{k}</th><td>{v}</td></tr>)}</tbody></table>
     </>
   );
 }
@@ -143,7 +172,7 @@ function NotFound() {
   return <p>There is nothing at this address. <a href="#/">Go to the home page</a>.</p>;
 }
 
-const BODY = { about: About, faq: Faq, privacy: Privacy, terms: Terms, contact: Contact };
+const BODY = { about: About, status: Status, faq: Faq, privacy: Privacy, terms: Terms, contact: Contact };
 
 export default function Page({ name }) {
   const Body = BODY[name] || NotFound;

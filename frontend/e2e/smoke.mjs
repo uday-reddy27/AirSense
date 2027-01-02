@@ -200,7 +200,7 @@ try {
   assert.ok(await page.locator("#main").isHidden(), "dashboard is hidden behind a page");
   await page.getByRole("button", { name: "Delete my data" }).click();
   await page.getByRole("button", { name: "Keep my data" }).click();
-  for (const [hash, title] of [["about", "About"], ["faq", "FAQ"], ["terms", "Terms"], ["contact", "Contact"], ["nope", "Page not found"]]) {
+  for (const [hash, title] of [["about", "About"], ["faq", "FAQ"], ["terms", "Terms"], ["contact", "Contact"], ["status", "Status"], ["nope", "Page not found"]]) {
     await page.goto(`${BASE}/#/${hash}`);
     await page.getByRole("heading", { level: 1, name: title }).waitFor();
   }

@@ -1,6 +1,8 @@
-"""Browser security headers and a cap on request size."""
+"""Browser security headers, a cap on request size and private access logs."""
 
 from __future__ import annotations
+
+import logging
 
 # The page loads only its own files, plus map tiles. If VITE_TILE_URL is ever
 # changed, add that host to img-src.
@@ -28,6 +30,17 @@ def security_headers(path: str) -> dict[str, str]:
         "Cross-Origin-Opener-Policy": "same-origin",
         "Cross-Origin-Resource-Policy": "same-origin",
     }
+
+
+class HideQuery(logging.Filter):
+    """Keep query strings out of the access log: they carry visitors' location,
+    questions, searched towns and health profile."""
+
+    def filter(self, record: logging.LogRecord) -> bool:
+        args = record.args
+        if isinstance(args, tuple) and len(args) == 5 and "?" in str(args[2]):
+            record.args = (*args[:2], str(args[2]).split("?", 1)[0], *args[3:])
+        return True
 
 
 class BodyLimit:

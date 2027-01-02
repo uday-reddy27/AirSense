@@ -24,7 +24,7 @@ from . import schemas as S
 from .cpcb import IST
 from .cache import SwrCache
 from .ratelimit import RateLimiter
-from .security import BodyLimit, security_headers
+from .security import BodyLimit, HideQuery, security_headers
 
 REFRESH_SECONDS = int(os.getenv("REFRESH_SECONDS", "600"))
 STATIC_DIR = Path(os.getenv("STATIC_DIR", Path(__file__).resolve().parents[2] / "frontend" / "dist"))
@@ -34,6 +34,7 @@ limiter = RateLimiter(RATE_LIMIT)
 # Tighter limits for routes that write to the database or call other services.
 STRICT = {prefix: RateLimiter(limit) for prefix, limit in (("/api/push/", 30), ("/api/lookup", 20), ("/api/client-error", 10))}
 log = logging.getLogger("airsense")
+logging.getLogger("uvicorn.access").addFilter(HideQuery())
 
 snapshot_cache: SwrCache[dict] = SwrCache(cpcb.load_snapshot, ttl=REFRESH_SECONDS, stale_ttl=6 * 3600)
 

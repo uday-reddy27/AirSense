@@ -70,8 +70,10 @@ async def quiet_now(now: datetime | None = None) -> set[str]:
 
 async def set_quiet(endpoint: str, start: int | None, end: int | None) -> None:
     def write(cur: db.Cursor) -> None:
+        had = cur.all("SELECT 1 FROM quiet WHERE endpoint=?", (endpoint,))
         cur.run("DELETE FROM quiet WHERE endpoint=?", (endpoint,))
-        if start is not None and end is not None and start != end:
+        room = had or cur.all("SELECT COUNT(*) FROM quiet")[0][0] < MAX_SUBS
+        if room and start is not None and end is not None and start != end:
             cur.run("INSERT INTO quiet (endpoint, start_hour, end_hour) VALUES (?,?,?)", (endpoint, start, end))
 
     await db.run(write)
@@ -98,7 +100,13 @@ async def cancel_safe(endpoint: str, city_id: str) -> None:
 
 
 async def unsubscribe(endpoint: str) -> None:
-    await db.run(lambda cur: cur.run("DELETE FROM push_subs WHERE endpoint=?", (endpoint,)))
+    """Turn city alerts off. Quiet hours go too, unless a one-time alert still needs them."""
+    def write(cur: db.Cursor) -> None:
+        cur.run("DELETE FROM push_subs WHERE endpoint=?", (endpoint,))
+        if not cur.all("SELECT 1 FROM safe_watch WHERE endpoint=?", (endpoint,)):
+            cur.run("DELETE FROM quiet WHERE endpoint=?", (endpoint,))
+
+    await db.run(write)
 
 
 async def forget(endpoint: str) -> None:

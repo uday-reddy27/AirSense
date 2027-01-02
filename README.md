@@ -112,7 +112,7 @@ The `Dockerfile` serves the API and the built UI from one process. On Render cho
 
 ## Site pages and privacy
 
-About, FAQ, Privacy, Terms and Contact live at `#/about`, `#/faq`, `#/privacy`, `#/terms` and `#/contact`. What data is held, for how long, and where to edit each page is in [docs/SITE-GUIDE.md](docs/SITE-GUIDE.md).
+About, FAQ, Privacy, Terms and Contact live at `#/about`, `#/faq`, `#/privacy`, `#/terms` and `#/contact`, and live data status at `#/status`. Security reports: [SECURITY.md](SECURITY.md). Changes: [CHANGELOG.md](CHANGELOG.md). What data is held, for how long, and where to edit each page is in [docs/SITE-GUIDE.md](docs/SITE-GUIDE.md).
 
 ## Data and licences
 

@@ -10,6 +10,7 @@
 | `#/privacy` | Privacy policy and the "Delete my data" button |
 | `#/terms` | Terms of use and disclaimer |
 | `#/contact` | How to report a problem |
+| `#/status` | Live state of the data sources |
 | any other single word | "Page not found" |
 
 `/privacy` (without `#`) also works. City links look like `#/State/City`.
@@ -39,12 +40,19 @@ project, because it will be public.
 | One-time "safe now" requests | Database | 48 hours at most | `smart_alerts.py` |
 | Early warning records | Database | 60 days | `smart_alerts.py` |
 | Hourly city readings (not personal) | Database | 35 days | `history.py` |
-| IP address | Memory, for rate limits; host logs | Short-lived; per host policy | `ratelimit.py` |
+| IP address | Memory for rate limits; server and host logs | Short-lived; per host policy | `ratelimit.py`, `security.py` |
 
 The clean-up of old rows runs with the regular data refresh.
 
 `POST /api/push/forget` with `{"endpoint": "..."}` deletes every alert row for
 one device. The button on the Privacy page calls it.
+
+## Before each release
+
+1. Tests pass: `pytest -q`, `npm run build`, `npm run test:e2e`.
+2. Add a line to `CHANGELOG.md`.
+3. If data handling changed, update the Privacy page and the table above.
+4. After deploying, open `#/status` and check the data source.
 
 ## Keep it honest
 

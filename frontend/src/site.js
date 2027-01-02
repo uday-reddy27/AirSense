@@ -9,7 +9,7 @@ export const SITE = {
   updated: "1 January 2027",
 };
 
-export const PAGES = { about: "About", faq: "FAQ", privacy: "Privacy", terms: "Terms", contact: "Contact" };
+export const PAGES = { about: "About", faq: "FAQ", privacy: "Privacy", terms: "Terms", contact: "Contact", status: "Status" };
 
 /** "#/privacy" or "/privacy" names an information page. "#/State/City" is a city. */
 export function readPage() {
