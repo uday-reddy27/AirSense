@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+- Header links now show on tablet widths, and header buttons are larger
+- Footer links are grouped, and the footer uses the full width
+- Larger touch targets on tablets
+
+### Fixed
+- Clicking the logo no longer leaves `#/` in the address
+
 ## 2 January 2027
 
 ### Added
