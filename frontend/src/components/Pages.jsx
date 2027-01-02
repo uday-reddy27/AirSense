@@ -156,7 +156,7 @@ function Status() {
     ["Newest CPCB reading", ago(h.reading_age_s)],
     ["Server last fetched data", ago(h.snapshot_age_s)],
     ["Extra OpenAQ stations", h.openaq ? "On" : "Off"],
-    ["“Last hour” figures", h.last_hour_error ? "Unavailable: CPCB's hourly feed cannot be reached" : "Available"],
+    ["“Last hour” figures", h.last_hour_stations ? "Available" : "Unavailable: no hourly data from CPCB"],
     ["Latest problem", h.last_error ? "The last data refresh failed, so older readings may be shown" : "None reported"],
     ["Version", h.version],
   ];
