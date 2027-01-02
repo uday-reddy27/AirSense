@@ -220,7 +220,7 @@ export default function App() {
     <div className="app" data-view={page ? "page" : view}>
       <a className="skip" href="#main" onClick={(e) => { e.preventDefault(); document.getElementById(page ? "page" : "main")?.focus(); }}>Skip to content</a>
       <header className="top">
-        <a className="brand" aria-label="AirSense home" href="#/" onClick={() => { close(); showView("home"); }}>
+        <a className="brand" aria-label="AirSense home" href="/" onClick={(e) => { e.preventDefault(); close(); showView("home"); }}>
           <Logo />
           <span>AirSense</span>
         </a>

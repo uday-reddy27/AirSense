@@ -1,11 +1,18 @@
 import { PAGES, SITE } from "../site";
 
+const GROUPS = [["Learn", ["about", "faq", "status"]], ["Legal", ["privacy", "terms"]], ["Reach us", ["contact"]]];
+
 export default function Footer({ ignored, lastHour }) {
   return (
     <footer className="foot">
       <nav aria-label="About this site" className="foot-links">
-        {Object.entries(PAGES).map(([id, label]) => <a key={id} href={`#/${id}`}>{label}</a>)}
-        <a href={SITE.repo} target="_blank" rel="noreferrer">GitHub</a>
+        {GROUPS.map(([title, ids]) => (
+          <div key={title}>
+            <h2>{title}</h2>
+            {ids.map((id) => <a key={id} href={`#/${id}`}>{PAGES[id]}</a>)}
+            {ids.includes("contact") && <a href={SITE.repo} target="_blank" rel="noreferrer">GitHub</a>}
+          </div>
+        ))}
       </nav>
       <p>
         Readings: <a href="https://www.data.gov.in/resource/real-time-air-quality-index-various-locations" target="_blank" rel="noreferrer">CPCB via data.gov.in</a> (Government Open Data License – India), plus <a href="https://openaq.org" target="_blank" rel="noreferrer">OpenAQ</a> stations where CPCB has none.

@@ -609,7 +609,7 @@ html:has(.overlay) { overflow: hidden; }
 
 /* header links, footer and information pages */
 .top-nav { display: none; }
-@media (min-width: 1101px) {
+@media (min-width: 721px) {
   .top-nav { display: flex; gap: 4px; }
   .top-nav > * { display: flex; align-items: center; min-height: 40px; padding: 0 12px; border: 0; background: none; color: var(--text); font-family: inherit; font-size: 14px; font-weight: 600; text-decoration: none; cursor: pointer; }
   .top-nav > *:hover, .top-nav [aria-current="page"] { box-shadow: inset 0 -2px 0 var(--text); }
@@ -641,3 +641,34 @@ main[hidden] { display: none !important; }
   .app[data-view="map"] .foot { display: none; }
   .foot-links { gap: 0 14px; }
 }
+
+/* header and footer layout, touch targets */
+@media (min-width: 721px) and (max-width: 959px) {
+  .brand span { display: none; }
+  .top-nav { gap: 0; }
+  .top-nav > * { padding: 0 8px; }
+}
+@media (min-width: 721px) {
+  .icon-btn { width: 44px; height: 44px; }
+  .brand { min-height: 44px; }
+}
+.foot-links { grid-column: auto; display: flex; flex-wrap: nowrap; justify-content: space-between; gap: 16px; }
+.foot-links h2 { margin: 0 0 4px; color: var(--muted); font: 600 12px var(--font); }
+.foot-links a { display: flex; min-height: 44px; min-width: 44px; white-space: nowrap; }
+.foot { grid-template-columns: minmax(0, 1fr); align-items: start; }
+@media (min-width: 721px) {
+  .foot { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .foot-links { grid-column: 1 / -1; justify-content: flex-start; gap: 64px; }
+}
+@media (min-width: 1101px) {
+  .foot { grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); gap: 8px 48px; }
+  .foot-links { grid-column: auto; gap: 40px; }
+  .foot-copy { grid-column: 1 / -1; }
+}
+@media (min-width: 721px) and (max-width: 1100px) {
+  .seg button, .more, select { min-height: 44px; }
+  .fchip { width: 44px; height: 44px; }
+  summary { min-height: 44px; line-height: 44px; }
+}
+/* mouse users do not need tall footer rows */
+@media (min-width: 1101px) and (pointer: fine) { .foot-links a { min-height: 32px; } }
